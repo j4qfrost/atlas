@@ -2,6 +2,7 @@
   import FacetSidebar from '$lib/components/FacetSidebar.svelte';
   import ProjectCard from '$lib/components/ProjectCard.svelte';
   import SearchBar from '$lib/components/SearchBar.svelte';
+  import SocialHead from '$lib/components/SocialHead.svelte';
   import { emptyFacets, filterProjects } from '$lib/filter';
   import { searchProjects } from '$lib/api';
   import type { ProjectRecord } from '$lib/types';
@@ -61,6 +62,10 @@
 </script>
 
 <svelte:head><title>atlas — projects</title></svelte:head>
+<SocialHead
+  title="atlas — a map of ~/Projects"
+  description="A browsable front door to every project: faceted + semantic search, related works, and live repo/CI status."
+/>
 
 <SearchBar bind:query bind:semantic onsemantic={runSemantic} {busy} />
 {#if semanticNote}

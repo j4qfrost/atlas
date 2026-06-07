@@ -1,9 +1,22 @@
 <script lang="ts">
   import RelatedList from '$lib/components/RelatedList.svelte';
+  import SocialHead from '$lib/components/SocialHead.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
+  import { page } from '$app/stores';
 
   let { data } = $props();
   const p = $derived(data.project);
+
+  let copied = $state(false);
+  async function share() {
+    try {
+      await navigator.clipboard.writeText($page.url.href);
+      copied = true;
+      setTimeout(() => (copied = false), 1800);
+    } catch {
+      copied = false;
+    }
+  }
 
   // (axis label, value) pairs for the filter-layer attributes, skipping undefined.
   const attrs = $derived(
@@ -20,6 +33,14 @@
 </script>
 
 <svelte:head><title>atlas — {p.name}</title></svelte:head>
+{#if p.visibility === 'public'}
+  <SocialHead
+    title={`${p.name} — ${p.stack}`}
+    description={p.blurb}
+    image={`/project/${p.name}/og.png`}
+    type="article"
+  />
+{/if}
 
 <a class="back" href="/">← all projects</a>
 
@@ -59,6 +80,9 @@
       <a class="btn" href={p.repo.forgejo} target="_blank" rel="noreferrer">Forgejo repo ↗</a>
       {#if p.repo.github}
         <a class="btn" href={p.repo.github} target="_blank" rel="noreferrer">GitHub ↗</a>
+      {/if}
+      {#if p.visibility === 'public'}
+        <button class="btn" type="button" onclick={share}>{copied ? 'Link copied ✓' : 'Share ↗'}</button>
       {/if}
     </div>
   </section>

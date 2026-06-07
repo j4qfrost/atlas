@@ -59,7 +59,7 @@ service never breaks a page. See `.env.example` for config.
 | Forgejo (repo status) | `forgejo.ts` | ✅ v0.1 |
 | Woodpecker (CI status) | `woodpecker.ts` | ✅ v0.1 |
 | Grafana/telemetry (build energy, via `dillweed`) | `grafana.ts` | ⬜ stub (v0.2) |
-| Forge session-cost ledger | `ledger.ts` | ⬜ stub (v0.2) |
+| Forge session-cost ledger | `ledger.ts` | ✅ session share cards + per-project cost |
 | Supabase (pins/notes/analytics) | `supabase.ts` | ⬜ stub (v0.2) |
 
 Adding a service = drop a module that exports a `Probe<T>` and wire it into a route.
@@ -70,6 +70,26 @@ The whole app sits behind HTTP Basic Auth (`src/hooks.server.ts`), enabled **onl
 `ATLAS_BASIC_PASSWORD` is set — local/tailnet use stays open, public deploys are gated. The check
 is constant-time (`src/lib/server/auth.ts`). Set `ATLAS_BASIC_USER` (default `guest`) +
 `ATLAS_BASIC_PASSWORD`, and friends enter those at the browser's login prompt.
+
+## Session share cards (Discord / LinkedIn)
+
+`/s/<session-id>` renders a curated, public-safe "accomplishment" card for one Claude Code
+session from the forge ledger — the destination the forge Discord embeds (and LinkedIn pastes)
+link to. It carries Open Graph + Twitter meta (`SocialHead.svelte`) plus a dynamically
+rendered 1200×630 image at `/s/<id>/og.png` (satori → resvg), so the link unfurls into a
+preview. The same OG treatment is on `/project/<name>` and `/`.
+
+Safety: the route **self-gates to public projects** via `computeVisibility`, independent of
+`ATLAS_VIEW` — an internal/confidential or unmappable session is a **404**. Cards show the
+curated project blurb + session activity (tool calls, duration, theme, plan); **never** the
+dollar cost or raw prompt text. `/s/*` and its OG image are **exempt from Basic Auth**
+(`src/hooks.server.ts`) so crawlers can unfurl them even on a password-gated deploy.
+
+Wiring: `ledger.ts` reads the forge ledger's read-only API (`FORGE_LEDGER_API`, default
+`http://127.0.0.1:8086`) server-side; `merge.js:projectForRoot` maps a session's `project_root`
+dir-slug to a project (encoding-agnostic, mirrors forge `share_links`). Set `PUBLIC_ATLAS_BASE`
+to your public hostname so og:url / og:image are absolute. Full runbook (Cloudflare Tunnel +
+systemd): **`deploy/DEPLOY-PUBLIC.md`**.
 
 ## Sharing publicly (Tailscale Funnel)
 
