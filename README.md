@@ -64,6 +64,30 @@ service never breaks a page. See `.env.example` for config.
 
 Adding a service = drop a module that exports a `Probe<T>` and wire it into a route.
 
+## Password protection
+
+The whole app sits behind HTTP Basic Auth (`src/hooks.server.ts`), enabled **only** when
+`ATLAS_BASIC_PASSWORD` is set — local/tailnet use stays open, public deploys are gated. The check
+is constant-time (`src/lib/server/auth.ts`). Set `ATLAS_BASIC_USER` (default `guest`) +
+`ATLAS_BASIC_PASSWORD`, and friends enter those at the browser's login prompt.
+
+## Sharing publicly (Tailscale Funnel)
+
+Run a password-gated, **public-view** instance and expose it to the internet via Tailscale Funnel
+(local port stays on loopback; Funnel terminates public HTTPS):
+
+```bash
+pnpm build
+ATLAS_VIEW=public ATLAS_BASIC_USER=guest ATLAS_BASIC_PASSWORD='your-shared-password' \
+  PORT=5800 HOST=127.0.0.1 node build/index.js &
+tailscale funnel --bg --https=10000 http://127.0.0.1:5800
+# public link: https://snowman.example.ts.net:10000/
+```
+
+`ATLAS_VIEW=public` is critical for a shared link — it limits the showcase to originated, public
+projects and excludes internal/confidential ones. Turn the link off with
+`tailscale funnel --https=10000 off`.
+
 ## Serving on the tailnet
 
 `adapter-node` honors `HOST`/`PORT`. Bind to loopback and front it with Tailscale Serve for
