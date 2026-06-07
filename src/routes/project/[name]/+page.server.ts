@@ -1,0 +1,18 @@
+import { findProject, loadProjects } from '$lib/server/data';
+import { resolveNeighbors } from '$lib/views';
+import { error } from '@sveltejs/kit';
+import type { ProjectRecord } from '$lib/types';
+
+export const load = ({ params }) => {
+  const project = findProject(params.name);
+  if (!project) throw error(404, `no project named "${params.name}" in this view`);
+
+  const byName = new Map(loadProjects().map((p: ProjectRecord) => [p.name, p]));
+  const neighbors = resolveNeighbors(project.neighbors, byName);
+  // Hand-picked related slugs that resolve to a visible project.
+  const related = project.related
+    .map((n) => byName.get(n))
+    .filter((p): p is ProjectRecord => Boolean(p));
+
+  return { project, neighbors, related };
+};

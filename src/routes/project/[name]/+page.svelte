@@ -1,0 +1,167 @@
+<script lang="ts">
+  import RelatedList from '$lib/components/RelatedList.svelte';
+  import StatusBadge from '$lib/components/StatusBadge.svelte';
+
+  let { data } = $props();
+  const p = $derived(data.project);
+
+  // (axis label, value) pairs for the filter-layer attributes, skipping undefined.
+  const attrs = $derived(
+    [
+      ['language', p.language],
+      ['type', p.type],
+      ['runtime', p.runtime],
+      ['scope', p.scope],
+      ['ml-bound', p.ml_bound === undefined ? undefined : String(p.ml_bound)],
+      ['AT Protocol', p.at_protocol === undefined ? undefined : String(p.at_protocol)],
+      ['visibility', p.visibility]
+    ].filter(([, v]) => v !== undefined) as [string, string][]
+  );
+</script>
+
+<svelte:head><title>atlas — {p.name}</title></svelte:head>
+
+<a class="back" href="/">← all projects</a>
+
+<div class="detail">
+  <section class="main">
+    <header>
+      <h1>{p.name}</h1>
+      <span class="tag status status-{p.status}">{p.status}</span>
+      <span class="tag accent">{p.stack}</span>
+      <span class="tag">{p.kind}</span>
+    </header>
+
+    <StatusBadge name={p.name} />
+
+    <p class="blurb">{p.blurb}</p>
+    {#if p.notes}<p class="notes">{p.notes}</p>{/if}
+
+    <h3>Attributes</h3>
+    <dl class="attrs">
+      {#each attrs as [k, v]}
+        <div><dt>{k}</dt><dd>{v}</dd></div>
+      {/each}
+    </dl>
+
+    {#if p.domains.length}
+      <h3>Domains</h3>
+      <div class="chips">{#each p.domains as d}<span class="tag">{d}</span>{/each}</div>
+    {/if}
+
+    {#if p.substrates.length}
+      <h3>Substrates</h3>
+      <div class="chips">{#each p.substrates as s}<span class="tag">{s}</span>{/each}</div>
+    {/if}
+
+    <h3>Links</h3>
+    <div class="chips">
+      <a class="btn" href={p.repo.forgejo} target="_blank" rel="noreferrer">Forgejo repo ↗</a>
+      {#if p.repo.github}
+        <a class="btn" href={p.repo.github} target="_blank" rel="noreferrer">GitHub ↗</a>
+      {/if}
+    </div>
+  </section>
+
+  <aside class="side">
+    {#if p.group}
+      <section>
+        <h3>Group</h3>
+        <a class="grouplink" href="/groups#{encodeURIComponent(p.group.label)}">▣ {p.group.label}</a>
+        <span class="cohesion">cohesion {p.group.cohesion.toFixed(2)}</span>
+      </section>
+    {/if}
+
+    {#if data.related.length}
+      <section>
+        <h3>Hand-picked related</h3>
+        <div class="chips">
+          {#each data.related as r}<a class="tag" href="/project/{r.name}">{r.name}</a>{/each}
+        </div>
+      </section>
+    {/if}
+
+    <section>
+      <h3>Related works <span class="hint">(embedding neighbours)</span></h3>
+      <RelatedList neighbors={data.neighbors} />
+    </section>
+  </aside>
+</div>
+
+<style>
+  .back {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .detail {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 2.5rem;
+    margin-top: 1rem;
+    align-items: start;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0;
+    border: none;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.8rem;
+  }
+  h3 {
+    margin: 1.6rem 0 0.5rem;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+  }
+  .hint {
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .blurb {
+    font-size: 1.05rem;
+    color: var(--text);
+  }
+  .notes {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .attrs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 0.6rem;
+    margin: 0;
+  }
+  .attrs dt {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .attrs dd {
+    margin: 0.1rem 0 0;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .grouplink {
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+  .cohesion {
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+  @media (max-width: 820px) {
+    .detail {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

@@ -1,0 +1,84 @@
+# atlas
+
+A portfolio platform that showcases, links, and relates every subproject under `~/Projects`.
+It turns the existing workspace metadata (`project-tags.json`, `projects-tags.yml`, and the
+`.project-index/` embeddings) into a browsable front door: faceted search, free-text **and**
+semantic search, per-project related-works, the embedding-derived orchestration groups, repo
+links, and live repo/CI status — with a clean per-service integration seam for everything else.
+
+One codebase, two views:
+
+- **internal** (default) — every project, on the tailnet (your personal command center).
+- **public** — only originated, public-tagged projects (a curated showcase); set `ATLAS_VIEW=public`.
+
+## Stack
+
+SvelteKit 2 (Svelte 5) · `@sveltejs/adapter-node` · pnpm · Biome · vitest — mirrors `juniper/web`
+and `mallow/web`. Single process; no separate backend.
+
+## Quick start
+
+```bash
+pnpm install
+pnpm sync          # snapshot ~/Projects metadata into data/
+pnpm dev           # http://localhost:5800
+```
+
+Other commands: `pnpm test` · `pnpm check` · `pnpm lint` · `pnpm build` (then `node build/index.js`).
+
+## Data pipeline
+
+`pnpm sync` (`scripts/sync-metadata.mjs`) reads four sources from `ATLAS_WORKSPACE_ROOT`
+(default `..`, i.e. `~/Projects`) and writes self-contained snapshots so the app never reaches
+outside its own tree at request time:
+
+| Source | Used for |
+| --- | --- |
+| `project-tags.json` | name, stack, kind, status, domains, substrates, blurb, related |
+| `projects-tags.yml` | language, runtime, scope, ml_bound, at_protocol, **public** (visibility) |
+| `.project-index/neighbors.json` | per-project related-works |
+| `.project-index/groups.json` | orchestration groups |
+| `.project-index/embeddings.json` | semantic-search vectors |
+
+Output: `data/projects.json` (the render model, committed) + `data/embeddings.json`. Re-run
+`pnpm sync` whenever the workspace metadata changes.
+
+**Visibility** is computed by `computeVisibility` (`src/lib/merge.js`): a project is `public`
+only if it is `scope: originated`, tagged `public: true`, not deprecated/archived, and not on the
+confidential denylist — otherwise `internal` (safe default). Forks/mirrors are never public.
+
+## Integrations (the "all services" seam)
+
+Every adapter under `src/lib/server/integrations/` is server-only, reads its config from the
+environment, and **degrades gracefully** — returns `null` (offline) instead of throwing, so a dead
+service never breaks a page. See `.env.example` for config.
+
+| Service | Module | Status |
+| --- | --- | --- |
+| Ollama (semantic search) | `ollama.ts` | ✅ v0.1 |
+| Forgejo (repo status) | `forgejo.ts` | ✅ v0.1 |
+| Woodpecker (CI status) | `woodpecker.ts` | ✅ v0.1 |
+| Grafana/telemetry (build energy, via `dillweed`) | `grafana.ts` | ⬜ stub (v0.2) |
+| Forge session-cost ledger | `ledger.ts` | ⬜ stub (v0.2) |
+| Supabase (pins/notes/analytics) | `supabase.ts` | ⬜ stub (v0.2) |
+
+Adding a service = drop a module that exports a `Probe<T>` and wire it into a route.
+
+## Serving on the tailnet
+
+`adapter-node` honors `HOST`/`PORT`. Bind to loopback and front it with Tailscale Serve for
+tailnet-only HTTPS (matches the snowman exposure posture in `~/Projects/INFRASTRUCTURE.md`):
+
+```bash
+PORT=5800 HOST=127.0.0.1 node build/index.js &
+tailscale serve --bg --https=8449 http://127.0.0.1:5800
+```
+
+For the public view, run a second instance with `ATLAS_VIEW=public` (public hosting — Cloudflare /
+static front — is architected via the filtered snapshot but deferred to v0.2).
+
+## Tests & CI
+
+vitest covers the pure logic (merge/visibility, facet filter, view shaping, cosine/text ranking,
+integration fallback). `.woodpecker.yml` runs `check → lint → test → build` on the committed
+snapshot. License: MIT. Security policy: `SECURITY.md`.

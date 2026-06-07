@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { CONFIDENTIAL, computeVisibility, mergeProjects } from './merge.js';
+import type { Group, Neighbor, RawProject, YmlTag } from './types.js';
+
+const raw = (over: Partial<RawProject> = {}): RawProject => ({
+  name: 'demo',
+  path: 'demo',
+  stack: 'rust',
+  kind: 'app',
+  domains: ['x'],
+  substrates: ['y'],
+  status: 'active',
+  related: [],
+  blurb: 'a demo',
+  ...over
+});
+
+const yml = (over: Partial<YmlTag> = {}): YmlTag => ({
+  language: 'rust',
+  status: 'active',
+  type: 'app',
+  runtime: 'cli',
+  scope: 'originated',
+  ml_bound: false,
+  at_protocol: false,
+  public: true,
+  ...over
+});
+
+describe('computeVisibility', () => {
+  it('is public when originated + public + active + not confidential', () => {
+    expect(computeVisibility(raw(), yml())).toBe('public');
+  });
+
+  it('is internal when there is no yml entry (safe default)', () => {
+    expect(computeVisibility(raw(), undefined)).toBe('internal');
+  });
+
+  it('is internal when not public', () => {
+    expect(computeVisibility(raw(), yml({ public: false }))).toBe('internal');
+  });
+
+  it('is internal for forks/mirrors even if public', () => {
+    expect(computeVisibility(raw(), yml({ scope: 'fork' }))).toBe('internal');
+    expect(computeVisibility(raw(), yml({ scope: 'mirror' }))).toBe('internal');
+  });
+
+  it('is internal when deprecated/archived', () => {
+    expect(computeVisibility(raw({ status: 'deprecated' }), yml())).toBe('internal');
+    expect(computeVisibility(raw(), yml({ status: 'archived' }))).toBe('internal');
+  });
+
+  it('keeps confidential projects internal even when fully public-tagged', () => {
+    const name = [...CONFIDENTIAL][0];
+    expect(computeVisibility(raw({ name }), yml())).toBe('internal');
+  });
+});
+
+describe('mergeProjects', () => {
+  const neighbors: Record<string, Neighbor[]> = {
+    demo: Array.from({ length: 12 }, (_, i) => ({
+      name: `n${i}`,
+      score: 1 - i * 0.01,
+      tag_overlap: [],
+      hand_related: i === 0
+    }))
+  };
+  const groups: Group[] = [{ label: 'g/one', members: ['demo', 'other'], cohesion: 0.8 }];
+
+  it('merges yml fields, neighbours (top 8), group, and repo link', () => {
+    const [rec] = mergeProjects({
+      raw: [raw()],
+      yml: { demo: yml({ notes: 'hi' }) },
+      neighbors,
+      groups
+    });
+    expect(rec.language).toBe('rust');
+    expect(rec.notes).toBe('hi');
+    expect(rec.visibility).toBe('public');
+    expect(rec.neighbors).toHaveLength(8);
+    expect(rec.group).toEqual({ label: 'g/one', cohesion: 0.8 });
+    expect(rec.repo.forgejo).toContain('/j4qfrost/demo');
+    expect(rec.repo.github).toBeNull();
+  });
+
+  it('tolerates a missing yml entry and missing neighbours/group', () => {
+    const [rec] = mergeProjects({ raw: [raw({ name: 'lonely' })], yml: {}, neighbors: {}, groups: [] });
+    expect(rec.language).toBeUndefined();
+    expect(rec.neighbors).toEqual([]);
+    expect(rec.group).toBeNull();
+    expect(rec.visibility).toBe('internal');
+  });
+
+  it('sorts output by name', () => {
+    const out = mergeProjects({
+      raw: [raw({ name: 'zeta' }), raw({ name: 'alpha' })],
+      yml: {},
+      neighbors: {},
+      groups: []
+    });
+    expect(out.map((r) => r.name)).toEqual(['alpha', 'zeta']);
+  });
+});
