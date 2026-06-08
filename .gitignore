@@ -7,3 +7,7 @@ node_modules
 !.env.example
 vite.config.ts.timestamp-*
 vite.config.js.timestamp-*
+
+# Workspace notes content (operator scratch; keep the dir + README, ignore the notes)
+/workspace/*.md
+!/workspace/README.md

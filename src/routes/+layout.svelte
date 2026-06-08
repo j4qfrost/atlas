@@ -3,10 +3,12 @@
   import { page } from '$app/stores';
 
   let { data, children } = $props();
-  const nav = [
+  // Workspace is an internal-only operational area — hide its nav entry on the public deploy.
+  const nav = $derived([
     { href: '/', label: 'Projects' },
-    { href: '/groups', label: 'Groups' }
-  ];
+    { href: '/groups', label: 'Groups' },
+    ...(data.view === 'internal' ? [{ href: '/workspace', label: 'Workspace' }] : [])
+  ]);
 </script>
 
 <div class="shell">

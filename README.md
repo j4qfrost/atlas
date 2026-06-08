@@ -64,6 +64,20 @@ service never breaks a page. See `.env.example` for config.
 
 Adding a service = drop a module that exports a `Probe<T>` and wire it into a route.
 
+## Workspace (notes + trackers)
+
+`/workspace` is an **internal-only** operational area (404s + nav-hidden in `ATLAS_VIEW=public`;
+the only filesystem write surface in atlas, so it never runs publicly). It holds:
+
+- **Notes** — flat markdown files under `ATLAS_WORKSPACE_DIR` (default `workspace/`, gitignored),
+  created + edited in the browser (`src/lib/server/workspace.ts`; slug-validated, no traversal).
+- **GoDaddy → Cloudflare migration tracker** (`/workspace/migration`) — reads the live
+  `ATLAS_MIGRATION_DIR` (default `~/Projects/_ops-tracker`): `inventory.csv` rendered as a
+  per-domain progress table over the four transfer milestones (EPP code / CF zone / transferred /
+  add-ons cancelled), plus the runbook + pilot docs. Drive the migration by editing the source
+  files in `_ops-tracker/`; the tracker reflects them on reload. Parsing is pure +
+  unit-tested (`src/lib/migration.ts`).
+
 ## Password protection
 
 The whole app sits behind HTTP Basic Auth (`src/hooks.server.ts`), enabled **only** when
