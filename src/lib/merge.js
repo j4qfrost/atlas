@@ -15,6 +15,44 @@
 /** Projects that must never appear in the public view regardless of their tags. */
 export const CONFIDENTIAL = new Set(['private-docs']);
 
+/**
+ * Absolute base dir whose subprojects this atlas instance maps. Must match the host the forge
+ * ledger runs on (both are snowman), because a session's `project_root` is the absolute cwd
+ * dir-slug. Override via the second arg of {@link projectForRoot} if the host ever differs.
+ */
+export const PROJECTS_DIR = '/home/frosty/Projects';
+
+/**
+ * Encoding-agnostic key for a dir-slug or filesystem path. Mirrors the forge ledger's
+ * `share_links.normalize_slug`: collapse every run of non-alphanumerics to a single `-` and
+ * lowercase. A session's `project_root` is `path.parent.name` (the Claude Code session-dir
+ * name); Claude's exact handling of `_`/case is not worth depending on, so normalizing both the
+ * slug and the project path the same way makes them comparable either way.
+ *
+ * @param {string} s
+ * @returns {string}
+ */
+export function normalizeSlug(s) {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * The project a ledger session belongs to, matched by its `project_root` dir-slug, or undefined.
+ *
+ * @param {string | null | undefined} root  a session's project_root
+ * @param {ProjectRecord[]} projects         candidate projects (pass only public ones to gate)
+ * @param {string} [projectsDir]
+ * @returns {ProjectRecord | undefined}
+ */
+export function projectForRoot(root, projects, projectsDir = PROJECTS_DIR) {
+  if (!root) return undefined;
+  const key = normalizeSlug(root);
+  return projects.find((p) => normalizeSlug(`${projectsDir}/${p.path}`) === key);
+}
+
 /** Tailnet Forgejo web base (per INFRASTRUCTURE.md). */
 export const FORGEJO_WEB_BASE = 'https://snowman.example.ts.net:8443/j4qfrost';
 

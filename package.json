@@ -17,6 +17,11 @@
     "lint": "biome lint .",
     "prepare": "svelte-kit sync"
   },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "marked": "^18.0.5",
+    "satori": "^0.26.0"
+  },
   "devDependencies": {
     "@biomejs/biome": "^1.9.0",
     "@sveltejs/adapter-node": "^5.2.0",
@@ -36,8 +41,5 @@
     "node": ">=22.0.0",
     "pnpm": ">=9.0.0"
   },
-  "packageManager": "pnpm@9.15.0",
-  "dependencies": {
-    "marked": "^18.0.5"
-  }
+  "packageManager": "pnpm@9.15.0"
 }

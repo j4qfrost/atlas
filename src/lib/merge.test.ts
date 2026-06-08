@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIDENTIAL, computeVisibility, mergeProjects } from './merge.js';
-import type { Group, Neighbor, RawProject, YmlTag } from './types.js';
+import {
+  CONFIDENTIAL,
+  computeVisibility,
+  mergeProjects,
+  normalizeSlug,
+  projectForRoot
+} from './merge.js';
+import type { Group, Neighbor, ProjectRecord, RawProject, YmlTag } from './types.js';
 
 const raw = (over: Partial<RawProject> = {}): RawProject => ({
   name: 'demo',
@@ -99,5 +105,46 @@ describe('mergeProjects', () => {
       groups: []
     });
     expect(out.map((r) => r.name)).toEqual(['alpha', 'zeta']);
+  });
+});
+
+describe('normalizeSlug', () => {
+  it('collapses non-alphanumerics and lowercases', () => {
+    expect(normalizeSlug('-home-frosty-Projects-benchmarks-arnica')).toBe(
+      'home-frosty-projects-benchmarks-arnica'
+    );
+  });
+
+  it('is encoding-agnostic for underscores / case (matches forge share_links)', () => {
+    // A path and the Claude dir-slug for it must normalize to the same key regardless of how
+    // Claude encoded '_' or case.
+    expect(normalizeSlug('-home-frosty-Projects-WoWee')).toBe(
+      normalizeSlug('/home/frosty/Projects/WoWee')
+    );
+    expect(normalizeSlug('-home-frosty-Projects-_ops-tracker')).toBe(
+      normalizeSlug('/home/frosty/Projects/_ops-tracker')
+    );
+  });
+});
+
+describe('projectForRoot', () => {
+  const projects = [
+    { name: 'atlas', path: 'atlas' },
+    { name: 'arnica', path: 'benchmarks/arnica' },
+    { name: 'WoWee', path: 'WoWee' }
+  ] as ProjectRecord[];
+
+  it('maps a session project_root dir-slug to its project (incl. nested + capitalized)', () => {
+    expect(projectForRoot('-home-frosty-Projects-atlas', projects)?.name).toBe('atlas');
+    expect(projectForRoot('-home-frosty-Projects-benchmarks-arnica', projects)?.name).toBe(
+      'arnica'
+    );
+    expect(projectForRoot('-home-frosty-Projects-WoWee', projects)?.name).toBe('WoWee');
+  });
+
+  it('returns undefined for the workspace root or an unknown/empty slug', () => {
+    expect(projectForRoot('-home-frosty-Projects', projects)).toBeUndefined();
+    expect(projectForRoot('-home-frosty-Projects-nope', projects)).toBeUndefined();
+    expect(projectForRoot(null, projects)).toBeUndefined();
   });
 });
