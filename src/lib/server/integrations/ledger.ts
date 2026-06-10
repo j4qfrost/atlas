@@ -1,9 +1,9 @@
 // Forge session-cost ledger integration. Reads the forge ledger's read-only JSON API
 // (forge/ledger/dashboard.py, bound to 127.0.0.1:8086 on snowman) server-side only — the
 // dashboard is never exposed; atlas reaches it over loopback and renders sanitized cards.
-// Degrades gracefully: every function returns null when the ledger is unreachable.
+// Degrades gracefully: every function resolves to an IntegrationResult and never throws.
 
-import { safeFetch } from './types.js';
+import { type IntegrationResult, fail, ok, safeFetch } from './types.js';
 
 const LEDGER_API = process.env.FORGE_LEDGER_API ?? 'http://127.0.0.1:8086';
 
@@ -34,33 +34,35 @@ export interface LedgerSession {
 // Session ids are uuids; refuse anything with path/query characters before composing a URL.
 const ID_RE = /^[A-Za-z0-9_-]+$/;
 
-/** A single session by id, or null (unreachable / not found / bad id). */
-export async function sessionById(id: string): Promise<LedgerSession | null> {
-  if (!ID_RE.test(id)) return null;
+/** A single session by id; fails when unreachable / not found / bad id. */
+export async function sessionById(id: string): Promise<IntegrationResult<LedgerSession>> {
+  if (!ID_RE.test(id)) return fail('invalid id');
   const res = await safeFetch(`${LEDGER_API}/api/sessions/${id}`);
-  if (!res || !res.ok) return null;
+  if (!res) return fail('unreachable', true);
+  if (!res.ok) return fail(`http ${res.status}`);
   try {
-    return (await res.json()) as LedgerSession;
+    return ok((await res.json()) as LedgerSession);
   } catch {
-    return null;
+    return fail('invalid json');
   }
 }
 
-/** Cumulative session cost for a project, or null. Aggregated from the recent-sessions list. */
-export async function costForProject(name: string): Promise<CostStat | null> {
+/** Cumulative session cost for a project. Aggregated from the recent-sessions list. */
+export async function costForProject(name: string): Promise<IntegrationResult<CostStat>> {
   const { publicProjects } = await import('$lib/server/data');
   const { normalizeSlug, PROJECTS_DIR } = await import('$lib/merge.js');
   const project = publicProjects().find((p) => p.name === name);
-  if (!project) return null;
+  if (!project) return fail('unknown project');
   const key = normalizeSlug(`${PROJECTS_DIR}/${project.path}`);
 
   const res = await safeFetch(`${LEDGER_API}/api/sessions`);
-  if (!res || !res.ok) return null;
+  if (!res) return fail('unreachable', true);
+  if (!res.ok) return fail(`http ${res.status}`);
   try {
     const rows = (await res.json()) as LedgerSession[];
     const mine = rows.filter((r) => r.project_root && normalizeSlug(r.project_root) === key);
-    if (!mine.length) return { total_usd: 0, sessions: 0, last_session_at: null };
-    return {
+    if (!mine.length) return ok({ total_usd: 0, sessions: 0, last_session_at: null });
+    return ok({
       total_usd: mine.reduce((s, r) => s + (r.cost_usd ?? 0), 0),
       sessions: mine.length,
       last_session_at:
@@ -69,8 +71,8 @@ export async function costForProject(name: string): Promise<CostStat | null> {
           .filter((x): x is string => Boolean(x))
           .sort()
           .at(-1) ?? null
-    };
+    });
   } catch {
-    return null;
+    return fail('invalid json');
   }
 }

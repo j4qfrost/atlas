@@ -18,8 +18,11 @@ export const POST = async ({ request }) => {
   const allowed = new Set(records.map((r) => r.name));
 
   const vec = await embedQuery(query);
-  if (vec) {
-    return json({ mode: 'semantic', hits: rankByVector(vec, EMBEDDINGS, allowed).slice(0, LIMIT) });
+  if (vec.ok) {
+    return json({
+      mode: 'semantic',
+      hits: rankByVector(vec.data, EMBEDDINGS, allowed).slice(0, LIMIT)
+    });
   }
   return json({ mode: 'text', hits: rankByText(query, records).slice(0, LIMIT) });
 };

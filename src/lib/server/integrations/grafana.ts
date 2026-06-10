@@ -3,13 +3,15 @@
 // amdgpu GPU power) and exported through mallow-lgtm / Mimir. Implements the Probe shape so wiring
 // it into the detail page later is drop-in.
 
+import { type IntegrationResult, fail } from './types.js';
+
 export interface EnergyStat {
   joules: number;
   duration_s: number;
   source: string;
 }
 
-/** Energy for a project's last build, or null (not yet implemented). */
-export async function energyForProject(_name: string): Promise<EnergyStat | null> {
-  return null;
+/** Energy for a project's last build; always fails with `'stub'` (not yet implemented). */
+export async function energyForProject(_name: string): Promise<IntegrationResult<EnergyStat>> {
+  return fail('stub');
 }
