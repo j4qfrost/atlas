@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params }) => {
   const session = await sessionById(params.id);
-  const project = session ? publicProjectForRoot(session.project_root) : undefined;
+  const project = session.ok ? publicProjectForRoot(session.data.project_root) : undefined;
   if (!project) redirect(302, '/og-default.png');
 
   const png = await renderCard({

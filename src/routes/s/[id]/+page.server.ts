@@ -9,8 +9,9 @@ import { sessionById } from '$lib/server/integrations/ledger';
 import { error } from '@sveltejs/kit';
 
 export const load = async ({ params }) => {
-  const session = await sessionById(params.id);
-  if (!session) throw error(404, 'no such session');
+  const result = await sessionById(params.id);
+  if (!result.ok) throw error(404, 'no such session');
+  const session = result.data;
 
   const project = publicProjectForRoot(session.project_root);
   if (!project) throw error(404, 'this session is not part of a shareable project');
