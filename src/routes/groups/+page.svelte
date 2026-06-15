@@ -7,7 +7,7 @@
 <h1>Orchestration groups</h1>
 <p class="lede">
   Embedding-derived k-means clusters over the portfolio. Useful for seeding
-  <code>moot</code> councils, picking related works, or scoping a sweep.
+  orchestration councils, picking related works, or scoping a sweep.
 </p>
 
 <details class="legend">
