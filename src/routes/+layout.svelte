@@ -3,11 +3,17 @@
   import { page } from '$app/stores';
 
   let { data, children } = $props();
-  // Workspace is an internal-only operational area — hide its nav entry on the public deploy.
+  // Workspace + Reports are internal-only operational areas — hide their nav entries on the
+  // public deploy (they 404 there via requireInternal anyway).
   const nav = $derived([
     { href: '/', label: 'Projects' },
     { href: '/groups', label: 'Groups' },
-    ...(data.view === 'internal' ? [{ href: '/workspace', label: 'Workspace' }] : [])
+    ...(data.view === 'internal'
+      ? [
+          { href: '/workspace', label: 'Workspace' },
+          { href: '/workspace/reports', label: 'Reports' }
+        ]
+      : [])
   ]);
 </script>
 
