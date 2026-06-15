@@ -59,6 +59,11 @@
     {:else}
       <p class="empty">Migration workspace not found (set <code>ATLAS_MIGRATION_DIR</code>).</p>
     {/if}
+
+    <a class="tracker" href="/workspace/reports">
+      <div class="tracker-head"><span class="t-title">Reports</span><span class="t-pct">→</span></div>
+      <div class="t-meta">Sweeps, blue-team recs, infra writeups — shareable, internal only.</div>
+    </a>
   </aside>
 </div>
 

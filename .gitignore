@@ -11,3 +11,7 @@ vite.config.js.timestamp-*
 # Workspace notes content (operator scratch; keep the dir + README, ignore the notes)
 /workspace/*.md
 !/workspace/README.md
+
+# Generated reports (security/infra detail — never commit; keep the dir + README)
+/reports/*.md
+!/reports/README.md

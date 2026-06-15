@@ -20,6 +20,11 @@ const WORKSPACE_DIR =
   process.env.ATLAS_WORKSPACE_DIR ?? join(homedir(), 'Projects', 'atlas', 'workspace');
 const MIGRATION_DIR =
   process.env.ATLAS_MIGRATION_DIR ?? join(homedir(), 'Projects', '_ops-tracker');
+// Generated reports (feverfew sweeps, blue-team recs, infra cutover writeups, …) dropped here as
+// flat markdown. Read-only + INTERNAL-ONLY — these carry security/infra detail, so the dir is
+// gitignored (never committed, never on the public deploy). Seed by copying report .md files in.
+const REPORTS_DIR =
+  process.env.ATLAS_REPORTS_DIR ?? join(homedir(), 'Projects', 'atlas', 'reports');
 
 export interface NoteMeta {
   slug: string;
@@ -59,10 +64,11 @@ function titleOf(slug: string, markdown: string): string {
   return m ? m[1].trim() : slug;
 }
 
-export async function listNotes(): Promise<NoteMeta[]> {
+/** List the markdown files in `dir` as sorted metadata (newest first). Shared by notes + reports. */
+async function listMarkdownDir(dir: string): Promise<NoteMeta[]> {
   let entries: string[];
   try {
-    entries = await readdir(WORKSPACE_DIR);
+    entries = await readdir(dir);
   } catch {
     return []; // dir not created yet
   }
@@ -72,16 +78,17 @@ export async function listNotes(): Promise<NoteMeta[]> {
     const slug = basename(f, '.md');
     if (!SLUG_RE.test(slug)) continue;
     try {
-      const [md, st] = await Promise.all([
-        readFile(join(WORKSPACE_DIR, f), 'utf8'),
-        stat(join(WORKSPACE_DIR, f))
-      ]);
+      const [md, st] = await Promise.all([readFile(join(dir, f), 'utf8'), stat(join(dir, f))]);
       out.push({ slug, title: titleOf(slug, md), updated: st.mtime.toISOString() });
     } catch {
       // skip unreadable
     }
   }
   return out.sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+export function listNotes(): Promise<NoteMeta[]> {
+  return listMarkdownDir(WORKSPACE_DIR);
 }
 
 export async function readNote(slug: string): Promise<Note | null> {
@@ -107,6 +114,44 @@ export async function writeNote(slug: string, markdown: string): Promise<void> {
   const { mkdir } = await import('node:fs/promises');
   await mkdir(WORKSPACE_DIR, { recursive: true });
   await writeFile(notePath(slug), markdown, 'utf8');
+}
+
+// --- Reports: read-only rendered markdown artifacts (no edit/write surface) ---
+
+export type ReportMeta = NoteMeta;
+
+export interface Report extends ReportMeta {
+  html: string;
+}
+
+function reportPath(slug: string): string {
+  if (!SLUG_RE.test(slug)) throw new Error('invalid report slug');
+  const p = resolve(REPORTS_DIR, `${slug}.md`);
+  // Defense in depth: the resolved path must stay inside the reports dir.
+  if (!p.startsWith(resolve(REPORTS_DIR) + sep)) throw new Error('path escapes reports dir');
+  return p;
+}
+
+export function listReports(): Promise<ReportMeta[]> {
+  return listMarkdownDir(REPORTS_DIR);
+}
+
+export async function readReport(slug: string): Promise<Report | null> {
+  let markdown: string;
+  let updated: string;
+  try {
+    const p = reportPath(slug);
+    markdown = await readFile(p, 'utf8');
+    updated = (await stat(p)).mtime.toISOString();
+  } catch {
+    return null;
+  }
+  return {
+    slug,
+    title: titleOf(slug, markdown),
+    html: await marked.parse(markdown),
+    updated
+  };
 }
 
 export interface MigrationData {
