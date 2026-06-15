@@ -3,8 +3,8 @@
   import { page } from '$app/stores';
 
   let { data, children } = $props();
-  // Workspace + Reports are internal-only operational areas — hide their nav entries on the
-  // public deploy (they 404 there via requireInternal anyway).
+  // Internal view: Workspace + the full (private + public) Reports area. Public view: only the
+  // published-reports area, and only when something is published. Both are gated server-side.
   const nav = $derived([
     { href: '/', label: 'Projects' },
     { href: '/groups', label: 'Groups' },
@@ -13,7 +13,9 @@
           { href: '/workspace', label: 'Workspace' },
           { href: '/workspace/reports', label: 'Reports' }
         ]
-      : [])
+      : data.hasPublicReports
+        ? [{ href: '/reports', label: 'Reports' }]
+        : [])
   ]);
 </script>
 

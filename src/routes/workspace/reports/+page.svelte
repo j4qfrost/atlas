@@ -16,8 +16,9 @@
 <header class="head">
   <h1>Reports</h1>
   <p class="sub">
-    Generated report artifacts — sweeps, blue-team recs, infra writeups. Internal only; never on
-    the public deploy. Drop markdown into <code>reports/</code> to publish here.
+    Generated report artifacts — sweeps, blue-team recs, infra writeups. <b>Private by default.</b>
+    Add a <code>--- public: true ---</code> frontmatter block to publish one to the public
+    <a href="/reports">/reports</a> site. Drop markdown into <code>reports/</code> to add one.
   </p>
 </header>
 
@@ -26,7 +27,12 @@
     {#each data.reports as r}
       <li>
         <a href="/workspace/reports/{r.slug}">{r.title}</a>
-        <span class="when">{fmtDate(r.updated)}</span>
+        <span class="meta">
+          <span class="badge" class:pub={r.public}
+            >{r.public ? 'public' : 'private'}</span
+          >
+          <span class="when">{fmtDate(r.updated)}</span>
+        </span>
       </li>
     {/each}
   </ul>
@@ -76,6 +82,24 @@
     color: var(--muted);
     font-size: 0.8rem;
     white-space: nowrap;
+  }
+  .meta {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+  }
+  .badge {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .badge.pub {
+    color: var(--accent);
+    border-color: var(--accent-dim);
   }
   .empty {
     color: var(--muted);
