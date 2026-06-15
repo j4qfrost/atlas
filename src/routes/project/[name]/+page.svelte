@@ -106,15 +106,14 @@
     {/if}
 
     <section>
-      <h3>Related works <span class="hint">(embedding neighbours)</span></h3>
-      <details class="legend">
-        <summary>How to read these</summary>
-        <p>
-          The number is <b>cosine similarity</b> of the two projects' blurb embeddings (0–1;
-          higher = closer in meaning). <b>★</b> marks a hand-picked sibling; the chips are
-          shared domains/substrates. Top 8 shown.
-        </p>
-      </details>
+      <h3>
+        Related works
+        <span
+          class="hint"
+          title="Score = cosine similarity of blurb embeddings (0–1, higher = closer). ★ = hand-picked sibling. Chips = shared tags. Top 8."
+          >(embedding neighbours)</span
+        >
+      </h3>
       <RelatedList neighbors={data.neighbors} />
     </section>
   </aside>
@@ -155,18 +154,10 @@
     text-transform: none;
     letter-spacing: 0;
   }
-  .legend {
-    font-size: 0.8rem;
-    color: var(--muted);
-    margin: 0 0 0.6rem;
-  }
-  .legend summary {
-    cursor: pointer;
-    color: var(--accent);
-  }
-  .legend p {
-    margin: 0.4rem 0 0;
-    line-height: 1.45;
+  /* the hint carries the "how to read these" legend as a hover tooltip */
+  .hint[title] {
+    cursor: help;
+    border-bottom: 1px dotted var(--muted);
   }
   .blurb {
     font-size: 1.05rem;
