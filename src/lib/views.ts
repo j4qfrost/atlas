@@ -26,6 +26,24 @@ export function resolveNeighbors(
   });
 }
 
+/**
+ * Scrub a record for the PUBLIC view so it never leaks the NAME of a non-public project through a
+ * cross-reference. `computeVisibility` gates which projects appear as cards + routes, but every
+ * record still carries `neighbours` / `related[]` / `notes` that may name internal or confidential
+ * projects — and the homepage embeds the full record set as JSON for client-side search, so those
+ * names would ship to the browser even though they're never rendered as a card. Drop any
+ * neighbour/related pointing outside `publicNames`, and drop the internal `notes` annotation.
+ */
+export function scrubForPublic(p: ProjectRecord, publicNames: Set<string>): ProjectRecord {
+  // Omit `notes` entirely (an internal annotation) and keep only public cross-references.
+  const { notes: _notes, ...rest } = p;
+  return {
+    ...rest,
+    neighbors: p.neighbors.filter((n) => publicNames.has(n.name)),
+    related: p.related.filter((r) => publicNames.has(r))
+  };
+}
+
 export interface GroupView {
   label: string;
   cohesion: number;

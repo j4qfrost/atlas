@@ -3,11 +3,17 @@
 
 import { env } from '$env/dynamic/private';
 import { projectForRoot } from '$lib/merge.js';
+import { scrubForPublic } from '$lib/views';
 import { error } from '@sveltejs/kit';
 import projectsData from '../../../data/projects.json';
 import type { ProjectRecord, Visibility } from '../types.js';
 
 const ALL = projectsData as unknown as ProjectRecord[];
+
+/** Names of public-visibility projects — the only names allowed to surface in the public view. */
+function publicNames(): Set<string> {
+  return new Set(ALL.filter((p) => p.visibility === 'public').map((p) => p.name));
+}
 
 /** The active view: 'public' shows only public-visibility projects; anything else shows all. */
 export function currentView(): Visibility {
@@ -23,9 +29,15 @@ export function requireInternal(): void {
   if (currentView() === 'public') throw error(404, 'Not found');
 }
 
-/** All projects visible in the current view, sorted by name (already sorted in the snapshot). */
+/**
+ * All projects visible in the current view, sorted by name (already sorted in the snapshot). In
+ * the public view, records are scrubbed of cross-references to non-public projects (see
+ * {@link scrubForPublic}) — otherwise the embedded neighbours/related/notes leak internal names.
+ */
 export function loadProjects(): ProjectRecord[] {
-  return currentView() === 'public' ? ALL.filter((p) => p.visibility === 'public') : ALL;
+  if (currentView() !== 'public') return ALL;
+  const pub = publicNames();
+  return ALL.filter((p) => p.visibility === 'public').map((p) => scrubForPublic(p, pub));
 }
 
 /** One project by name, or undefined — respects the current view. */
@@ -39,7 +51,8 @@ export function findProject(name: string): ProjectRecord | undefined {
  * when the instance happens to run in internal view.
  */
 export function publicProjects(): ProjectRecord[] {
-  return ALL.filter((p) => p.visibility === 'public');
+  const pub = publicNames();
+  return ALL.filter((p) => p.visibility === 'public').map((p) => scrubForPublic(p, pub));
 }
 
 /**
