@@ -10,6 +10,17 @@
   <code>moot</code> councils, picking related works, or scoping a sweep.
 </p>
 
+<details class="legend">
+  <summary>How to read this</summary>
+  <p>
+    <b>Cohesion</b> is the mean cosine similarity of a group's members to their cluster
+    centroid — how tight the group is (0–1; higher = more homogeneous). Members are ordered
+    by centrality (most representative first); the label is the two most common domains.
+    Groups come from spherical k-means (<code>k=8</code>, <code>seed=42</code>) over the
+    blurb embeddings, so they're deterministic.
+  </p>
+</details>
+
 <div class="groups">
   {#each data.groups as g}
     <section id={g.label}>
@@ -38,7 +49,20 @@
   }
   .lede {
     color: var(--muted);
+    margin: 0 0 0.6rem;
+  }
+  .legend {
     margin: 0 0 1.5rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .legend summary {
+    cursor: pointer;
+    color: var(--accent);
+  }
+  .legend p {
+    margin: 0.5rem 0 0;
+    line-height: 1.45;
   }
   .groups {
     display: flex;

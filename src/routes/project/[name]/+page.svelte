@@ -107,6 +107,14 @@
 
     <section>
       <h3>Related works <span class="hint">(embedding neighbours)</span></h3>
+      <details class="legend">
+        <summary>How to read these</summary>
+        <p>
+          The number is <b>cosine similarity</b> of the two projects' blurb embeddings (0–1;
+          higher = closer in meaning). <b>★</b> marks a hand-picked sibling; the chips are
+          shared domains/substrates. Top 8 shown.
+        </p>
+      </details>
       <RelatedList neighbors={data.neighbors} />
     </section>
   </aside>
@@ -146,6 +154,19 @@
   .hint {
     text-transform: none;
     letter-spacing: 0;
+  }
+  .legend {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin: 0 0 0.6rem;
+  }
+  .legend summary {
+    cursor: pointer;
+    color: var(--accent);
+  }
+  .legend p {
+    margin: 0.4rem 0 0;
+    line-height: 1.45;
   }
   .blurb {
     font-size: 1.05rem;

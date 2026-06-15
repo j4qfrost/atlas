@@ -14,7 +14,7 @@
           <span class="name">{n.name}</span>
         {/if}
         {#if n.hand_related}<span class="star" title="hand-picked sibling">★</span>{/if}
-        <span class="score">{n.score.toFixed(2)}</span>
+        <span class="score" title="cosine similarity of blurb embeddings (0–1; higher = more semantically similar)">{n.score.toFixed(2)}</span>
       </div>
       {#if n.stack || n.tag_overlap.length}
         <div class="sub">

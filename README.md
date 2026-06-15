@@ -43,6 +43,9 @@ outside its own tree at request time:
 Output: `data/projects.json` (the render model, committed) + `data/embeddings.json`. Re-run
 `pnpm sync` whenever the workspace metadata changes.
 
+For how to read the **neighbour scores, cohesion, and semantic-search ranking** the UI shows,
+see [`docs/INTERPRETING-SCORES.md`](docs/INTERPRETING-SCORES.md).
+
 **Visibility** is computed by `computeVisibility` (`src/lib/merge.js`): a project is `public`
 only if it is `scope: originated`, tagged `public: true`, not deprecated/archived, and not on the
 confidential denylist — otherwise `internal` (safe default). Forks/mirrors are never public.
