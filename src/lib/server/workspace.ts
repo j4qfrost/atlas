@@ -117,11 +117,35 @@ export async function writeNote(slug: string, markdown: string): Promise<void> {
 }
 
 // --- Reports: read-only rendered markdown artifacts (no edit/write surface) ---
+//
+// Reports are PRIVATE (internal-only) by default. A report opts into the public reports area by
+// starting with a frontmatter block declaring `public: true`:
+//
+//   ---
+//   public: true
+//   ---
+//   # Report title
+//
+// `publicReports()` / `readPublicReport()` are the gates for the public `/reports` route; the
+// internal `/workspace/reports` area shows everything (with a public/private badge).
 
-export type ReportMeta = NoteMeta;
+export interface ReportMeta extends NoteMeta {
+  public: boolean;
+}
 
 export interface Report extends ReportMeta {
   html: string;
+}
+
+/**
+ * Parse an optional leading `---`-fenced frontmatter block. Returns the visibility flag we care
+ * about (just `public` today) plus the body with the frontmatter stripped so it isn't rendered.
+ */
+function parseReportMeta(markdown: string): { isPublic: boolean; body: string } {
+  const m = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) return { isPublic: false, body: markdown };
+  const isPublic = /^[ \t]*public[ \t]*:[ \t]*true[ \t]*$/im.test(m[1]);
+  return { isPublic, body: markdown.slice(m[0].length) };
 }
 
 function reportPath(slug: string): string {
@@ -132,8 +156,41 @@ function reportPath(slug: string): string {
   return p;
 }
 
-export function listReports(): Promise<ReportMeta[]> {
-  return listMarkdownDir(REPORTS_DIR);
+/** All reports (private + public), newest first. Internal surfaces only. */
+export async function listReports(): Promise<ReportMeta[]> {
+  let entries: string[];
+  try {
+    entries = await readdir(REPORTS_DIR);
+  } catch {
+    return []; // dir not created yet
+  }
+  const out: ReportMeta[] = [];
+  for (const f of entries) {
+    if (!f.endsWith('.md') || f.toLowerCase() === 'readme.md') continue;
+    const slug = basename(f, '.md');
+    if (!SLUG_RE.test(slug)) continue;
+    try {
+      const [md, st] = await Promise.all([
+        readFile(join(REPORTS_DIR, f), 'utf8'),
+        stat(join(REPORTS_DIR, f))
+      ]);
+      const { isPublic, body } = parseReportMeta(md);
+      out.push({
+        slug,
+        title: titleOf(slug, body),
+        updated: st.mtime.toISOString(),
+        public: isPublic
+      });
+    } catch {
+      // skip unreadable
+    }
+  }
+  return out.sort((a, b) => b.updated.localeCompare(a.updated));
+}
+
+/** Only the reports marked `public: true` — the safe set for the public `/reports` route. */
+export async function publicReports(): Promise<ReportMeta[]> {
+  return (await listReports()).filter((r) => r.public);
 }
 
 export async function readReport(slug: string): Promise<Report | null> {
@@ -146,12 +203,24 @@ export async function readReport(slug: string): Promise<Report | null> {
   } catch {
     return null;
   }
+  const { isPublic, body } = parseReportMeta(markdown);
   return {
     slug,
-    title: titleOf(slug, markdown),
-    html: await marked.parse(markdown),
+    title: titleOf(slug, body),
+    public: isPublic,
+    html: await marked.parse(body),
     updated
   };
+}
+
+/**
+ * A report only if it is marked `public: true`, else null — the gate for the public `/reports`
+ * route. A private report 404s even when requested by exact slug, independent of ATLAS_VIEW
+ * (mirrors publicProjectForRoot for the /s share cards).
+ */
+export async function readPublicReport(slug: string): Promise<Report | null> {
+  const r = await readReport(slug);
+  return r?.public ? r : null;
 }
 
 export interface MigrationData {
