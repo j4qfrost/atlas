@@ -11,7 +11,8 @@
     ...(data.view === 'internal'
       ? [
           { href: '/workspace', label: 'Workspace' },
-          { href: '/workspace/reports', label: 'Reports' }
+          { href: '/workspace/reports', label: 'Reports' },
+          { href: '/resumes', label: 'Resumes' }
         ]
       : data.hasPublicReports
         ? [{ href: '/reports', label: 'Reports' }]
