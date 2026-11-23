@@ -50,6 +50,33 @@ see [`docs/INTERPRETING-SCORES.md`](docs/INTERPRETING-SCORES.md).
 only if it is `scope: originated`, tagged `public: true`, not deprecated/archived, and not on the
 confidential denylist — otherwise `internal` (safe default). Forks/mirrors are never public.
 
+## Diagrams (D2)
+
+Portfolio architecture diagrams written in [D2](https://d2lang.com), shown on each project page
+and in the `/diagrams` gallery.
+
+```
+diagrams/<project>/<name>.d2        source (committed) — leading `# title:` / `# caption:` comments
+  → pnpm diagrams                   d2 CLI → data/diagrams/<project>/<name>.svg + data/diagrams.json
+```
+
+- **Hot reload:** under `pnpm dev`, the `scripts/vite-plugin-d2.mjs` plugin watches `diagrams/`.
+  Save a `.d2` file and it re-renders (~100ms) and swaps the image in place over HMR (no page
+  reload). A syntax error overlays d2's `line:col` diagnostics on the last good render.
+- **Live editor:** `/diagrams/<project>/<name>/edit` gives a source pane and a live preview, with
+  autosave. It is **dev + internal only** and returns 404 on any build or public view. Start a new
+  diagram from the `/diagrams` picker or a project's “+ new diagram” link.
+- **No d2 in CI/Docker:** rendered SVGs are committed. `src/lib/diagrams.test.ts` hashes every
+  source against the manifest, so editing a `.d2` file without re-rendering fails CI.
+  `pnpm diagrams:check` runs the same check without needing d2.
+- **Visibility:** a diagram is served only when its project is visible in the current view, so an
+  internal project's diagram returns 404 on the public deploy.
+- **Requires** the d2 CLI for rendering: `go install oss.terrastruct.com/d2@v0.7.2` (or set
+  `ATLAS_D2_BIN`). The default theme is D2 Dark Mauve (200); override it per file with
+  `vars: { d2-config: { theme-id: N } }`.
+- Claude sessions have the `d2` MCP server (i2y/d2mcp) for drafting diagrams. Save its D2 output
+  to `diagrams/<project>/<name>.d2` and the pipeline above takes over.
+
 ## Integrations (the "all services" seam)
 
 Every adapter under `src/lib/server/integrations/` is server-only, reads its config from the

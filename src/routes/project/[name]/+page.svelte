@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Diagram from '$lib/components/Diagram.svelte';
   import RelatedList from '$lib/components/RelatedList.svelte';
   import SocialHead from '$lib/components/SocialHead.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
@@ -73,6 +74,18 @@
     {#if p.substrates.length}
       <h3>Substrates</h3>
       <div class="chips">{#each p.substrates as s}<span class="tag">{s}</span>{/each}</div>
+    {/if}
+
+    {#if data.diagrams.length || data.diagramsEditable}
+      <h3>Diagrams</h3>
+      <div class="diagrams">
+        {#each data.diagrams as d (d.name)}
+          <Diagram {...d} editable={data.diagramsEditable} />
+        {/each}
+      </div>
+      {#if data.diagramsEditable}
+        <a class="newdiagram" href="/diagrams?new={p.name}">+ new diagram</a>
+      {/if}
     {/if}
 
     <h3>Links</h3>
@@ -186,6 +199,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+  }
+  .diagrams {
+    display: grid;
+    gap: 1.2rem;
+  }
+  .newdiagram {
+    display: inline-block;
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
   }
   .grouplink {
     display: block;
