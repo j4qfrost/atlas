@@ -346,16 +346,20 @@ export function renderSource(project, name) {
         error: `unknown project "${project}" (not in data/projects.json or a namespace: ${Object.keys(NAMESPACES).join(', ')})`
       };
     }
-    // Already rendered from exactly this source (e.g. the editor rendered it, then the dev
-    // watcher saw the same write) — skip the duplicate d2 run.
     const sha = sha256(source);
+    const linked = renderInput(project, source);
+    const renderSha = sha256(linked.source);
+    // Already rendered from exactly this input (e.g. the editor rendered it, then the dev
+    // watcher saw the same write) — skip the duplicate d2 run.
     const prev = (await readManifest()).find((e) => e.project === project && e.name === name);
-    if (prev && prev.sourceSha === sha && existsSync(svgPath(project, name))) {
+    if (
+      prev &&
+      prev.sourceSha === sha &&
+      prev.renderSha === renderSha &&
+      existsSync(svgPath(project, name))
+    ) {
       return { ...prev, ok: true };
     }
-    const linked = resolveLinks(source, projectRepos(), {
-      publicOwner: projectVisibility().get(project) === 'public'
-    });
     const problems = [...linked.errors, ...publicLeaks(project, source)];
     if (problems.length) return { project, name, ok: false, error: problems.join('\n') };
     const res = await renderD2(linked.source);
@@ -369,6 +373,7 @@ export function renderSource(project, name) {
       ...parseMeta(source, name),
       links: linked.projects,
       sourceSha: sha,
+      renderSha,
       svgSha: sha256(res.svg)
     };
     const entries = (await readManifest()).filter(
@@ -377,6 +382,17 @@ export function renderSource(project, name) {
     entries.push(entry);
     await writeManifest(entries);
     return { ...entry, ok: true };
+  });
+}
+
+/**
+ * The source as d2 actually renders it (link shorthands expanded against the current snapshot).
+ * Hashing THIS — not just the raw .d2 — makes a re-synced repo URL (e.g. a Forgejo host move)
+ * mark every affected diagram stale, instead of silently shipping SVGs with the old links.
+ */
+export function renderInput(project, source) {
+  return resolveLinks(source, projectRepos(), {
+    publicOwner: projectVisibility().get(project) === 'public'
   });
 }
 
@@ -389,14 +405,22 @@ export function removeSource(project, name) {
   });
 }
 
-/** Sources whose sha256 doesn't match the manifest (or that have no entry / no SVG). */
+/** Sources whose raw or link-expanded sha256 doesn't match the manifest (or no entry / SVG). */
 export async function staleSources() {
   const byId = new Map((await readManifest()).map((e) => [`${e.project}/${e.name}`, e]));
   const stale = [];
   for (const s of await listSources()) {
     const e = byId.get(`${s.project}/${s.name}`);
-    const sha = sha256(await readFile(s.path, 'utf8'));
-    if (!e || e.sourceSha !== sha || !existsSync(svgPath(s.project, s.name))) stale.push(s);
+    const src = await readFile(s.path, 'utf8');
+    const renderSha = sha256(renderInput(s.project, src).source);
+    if (
+      !e ||
+      e.sourceSha !== sha256(src) ||
+      e.renderSha !== renderSha ||
+      !existsSync(svgPath(s.project, s.name))
+    ) {
+      stale.push(s);
+    }
   }
   return stale;
 }

@@ -96,7 +96,7 @@ export function githubFromGitConfig(gitConfig) {
   return null;
 }
 
-export const FORGEJO_WEB_BASE = 'https://snowman.example.ts.net:8443/j4qfrost';
+export const FORGEJO_WEB_BASE = 'https://git.legionofweird.dev/j4qfrost';
 
 const TOP_NEIGHBORS = 8;
 

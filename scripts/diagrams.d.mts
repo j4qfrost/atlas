@@ -33,6 +33,10 @@ export function sourcePath(project: string, name: string): string;
 export function svgPath(project: string, name: string): string;
 export function parseMeta(source: string, name: string): { title: string; caption: string };
 export function renderD2(source: string, opts?: { timeoutMs?: number }): Promise<RenderResult>;
+export function renderInput(
+  project: string,
+  source: string
+): { source: string; projects: string[]; errors: string[] };
 export function readManifest(): Promise<DiagramMeta[]>;
 export function listSources(): Promise<(DiagramId & { path: string })[]>;
 export function renderSource(project: string, name: string): Promise<SourceResult>;

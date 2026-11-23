@@ -68,6 +68,11 @@ describe('committed diagrams', () => {
     }
   });
 
+  it('every manifest entry records the link-expanded render hash', async () => {
+    for (const e of await readManifest())
+      expect(e.renderSha, `${e.project}/${e.name}`).toMatch(/^[0-9a-f]{64}$/);
+  });
+
   it('namespaces are never project names (no collisions)', () => {
     for (const ns of Object.keys(NAMESPACES)) expect(knownProjects().has(ns)).toBe(false);
   });
@@ -135,6 +140,12 @@ describe('resolveLinks', () => {
       expect(resolveLinks(`a {link: "${href}"}`, REPOS).errors).toHaveLength(1);
     }
   );
+
+  it('a moved repo host changes the expanded render input (so staleness catches it)', () => {
+    const moved = new Map([['priv', { forgejo: 'https://git.example.dev/me/priv', github: null }]]);
+    const src = 'a {link: repo:priv}';
+    expect(resolveLinks(src, REPOS).source).not.toBe(resolveLinks(src, moved).source);
+  });
 
   it('allows http(s), site-relative and #anchor links', () => {
     const src = 'a {link: https://ollama.com}\nb {link: "/project/x"}\nc {link: "#top"}';

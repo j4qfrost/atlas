@@ -120,6 +120,8 @@ export interface DiagramMeta {
   links?: string[];
   /** sha256 of the .d2 source at render time — the staleness gate compares against this. */
   sourceSha: string;
+  /** sha256 of the link-expanded source d2 rendered — changes when a synced repo URL changes */
+  renderSha?: string;
   /** sha256 of the rendered SVG — its prefix is the cache-busting `?v=`. */
   svgSha: string;
 }
