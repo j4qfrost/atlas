@@ -10,6 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "sync": "node scripts/sync-metadata.mjs",
+    "diagrams": "node scripts/diagrams.mjs",
+    "diagrams:check": "node scripts/diagrams.mjs --check",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",

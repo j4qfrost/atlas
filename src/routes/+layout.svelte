@@ -8,6 +8,7 @@
   const nav = $derived([
     { href: '/', label: 'Projects' },
     { href: '/groups', label: 'Groups' },
+    ...(data.hasDiagrams ? [{ href: '/diagrams', label: 'Diagrams' }] : []),
     ...(data.view === 'internal'
       ? [
           { href: '/workspace', label: 'Workspace' },

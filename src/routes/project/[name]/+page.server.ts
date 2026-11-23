@@ -1,9 +1,10 @@
 import { findProject, loadProjects } from '$lib/server/data';
+import { diagramsFor, editorEnabled } from '$lib/server/diagrams';
 import { resolveNeighbors } from '$lib/views';
 import { error } from '@sveltejs/kit';
 import type { ProjectRecord } from '$lib/types';
 
-export const load = ({ params }) => {
+export const load = async ({ params }) => {
   const project = findProject(params.name);
   if (!project) throw error(404, `no project named "${params.name}" in this view`);
 
@@ -14,5 +15,11 @@ export const load = ({ params }) => {
     .map((n) => byName.get(n))
     .filter((p): p is ProjectRecord => Boolean(p));
 
-  return { project, neighbors, related };
+  return {
+    project,
+    neighbors,
+    related,
+    diagrams: await diagramsFor(project.name),
+    diagramsEditable: editorEnabled()
+  };
 };

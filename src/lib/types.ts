@@ -109,3 +109,15 @@ export interface LiveStatus {
     html_url: string | null;
   } | null;
 }
+
+/** One rendered D2 diagram, as recorded in data/diagrams.json by scripts/diagrams.mjs. */
+export interface DiagramMeta {
+  project: string;
+  name: string;
+  title: string;
+  caption: string;
+  /** sha256 of the .d2 source at render time — the staleness gate compares against this. */
+  sourceSha: string;
+  /** sha256 of the rendered SVG — its prefix is the cache-busting `?v=`. */
+  svgSha: string;
+}
