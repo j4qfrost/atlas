@@ -26,6 +26,7 @@
   let err = $state<string | null>(null);
 
   const ver = $derived(liveV ?? v);
+  const capParts = $derived((liveCaption ?? caption) ? (liveCaption ?? caption).split('`') : []);
 
   $effect(() =>
     onDiagramUpdate(project, name, (u) => {
@@ -52,7 +53,12 @@
   {#if showMeta}
     <figcaption>
       <strong>{liveTitle ?? title}</strong>
-      {#if liveCaption ?? caption}<span>{liveCaption ?? caption}</span>{/if}
+      {#if capParts.length}
+        <!-- `backticked` spans in a caption render as inline code -->
+        <span
+          >{#each capParts as part, i}{#if i % 2}<code>{part}</code>{:else}{part}{/if}{/each}</span
+        >
+      {/if}
       {#if editable}<a class="edit" href="/diagrams/{project}/{name}/edit">edit ✎</a>{/if}
     </figcaption>
   {/if}
@@ -73,10 +79,14 @@
   .frame.stale img {
     opacity: 0.45;
   }
+  /* d2 SVGs carry only a viewBox, so they stretch to the card width — cap tall/narrow ones
+     and letterbox them instead (open full size via the link). */
   img {
     display: block;
-    max-width: 100%;
+    width: 100%;
     height: auto;
+    max-height: 640px;
+    object-fit: contain;
     margin: 0 auto;
   }
   .err {
