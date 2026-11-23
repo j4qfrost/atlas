@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
-import { mergeProjects } from '../src/lib/merge.js';
+import { githubFromGitConfig, mergeProjects } from '../src/lib/merge.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(__dirname, '..');
@@ -40,7 +40,17 @@ function main() {
   const groups = readJson('.project-index/groups.json');
   const rawEmbeddings = readJson('.project-index/embeddings.json');
 
-  const projects = mergeProjects({ raw, yml, neighbors, groups });
+  // GitHub web URL per project, read from each checkout's own .git/config (no network).
+  /** @type {Record<string, string>} */
+  const github = {};
+  for (const p of raw) {
+    const cfg = join(workspace, p.path, '.git', 'config');
+    if (!existsSync(cfg)) continue;
+    const url = githubFromGitConfig(readFileSync(cfg, 'utf8'));
+    if (url) github[p.name] = url;
+  }
+
+  const projects = mergeProjects({ raw, yml, neighbors, groups, github });
 
   // Flatten the { hash, vec } cache shape down to { name: vec } — atlas only needs the vectors.
   /** @type {Record<string, number[]>} */
@@ -56,7 +66,7 @@ function main() {
   const pub = projects.filter((p) => p.visibility === 'public').length;
   console.log(
     `synced ${projects.length} projects (${pub} public, ${projects.length - pub} internal) ` +
-      `+ ${Object.keys(embeddings).length} embedding vectors -> data/`
+      `+ ${Object.keys(embeddings).length} embedding vectors, ${Object.keys(github).length} GitHub remotes -> data/`
   );
 }
 

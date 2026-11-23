@@ -2,20 +2,38 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import Diagram from '$lib/components/Diagram.svelte';
+  import type { Diagram as D } from '$lib/server/diagrams';
 
   let { data } = $props();
 
-  // group by project, preserving manifest order (already project/name sorted)
-  const byProject = $derived(
-    data.diagrams.reduce<Record<string, typeof data.diagrams>>((acc, d) => {
+  let q = $state('');
+  const match = (d: D) => {
+    const s = q.trim().toLowerCase();
+    if (!s) return true;
+    return [d.title, d.caption, d.project, d.name, ...(d.links ?? [])].some((x) =>
+      x?.toLowerCase().includes(s)
+    );
+  };
+
+  const groupBy = (list: D[]) =>
+    list.reduce<Record<string, D[]>>((acc, d) => {
       (acc[d.project] ??= []).push(d);
       return acc;
-    }, {})
-  );
+    }, {});
 
-  // ?new=<project> (from a project page's "+ new diagram") preselects the picker
+  const nsKeys = $derived(Object.keys(data.namespaces));
+  const filtered = $derived(data.diagrams.filter(match));
+  const nsDiagrams = $derived(
+    nsKeys.map((k) => ({ key: k, label: data.namespaces[k], list: filtered.filter((d) => d.project === k) }))
+  );
+  const projectGroups = $derived(groupBy(filtered.filter((d) => !nsKeys.includes(d.project))));
+  const projectCount = $derived(Object.keys(projectGroups).length);
+
+  // ?new=<owner> (from a project page's "+ new diagram") preselects the picker
   // svelte-ignore state_referenced_locally — initial value only; the picker owns it after
-  let newProject = $state(data.projects.includes($page.url.searchParams.get('new') ?? '') ? ($page.url.searchParams.get('new') as string) : '');
+  const pre = $page.url.searchParams.get('new') ?? '';
+  // svelte-ignore state_referenced_locally
+  let newOwner = $state(data.owners.some((o) => o.value === pre) ? pre : '');
   let newName = $state('');
   const nameOk = $derived(/^[a-z0-9][a-z0-9-]{0,79}$/.test(newName));
 </script>
@@ -23,41 +41,72 @@
 <svelte:head><title>atlas — diagrams</title></svelte:head>
 
 <h1>Diagrams</h1>
-<p class="lede">Architecture diagrams across the portfolio, written in <a href="https://d2lang.com" target="_blank" rel="noreferrer">D2</a>.</p>
+<p class="lede">
+  Architecture, cross-project maps, and planning for what's next — written in
+  <a href="https://d2lang.com" target="_blank" rel="noreferrer">D2</a>. Open one to zoom and click
+  through nodes to their Forgejo / GitHub repos.
+</p>
+
+<div class="bar">
+  <input class="search" bind:value={q} placeholder="Filter diagrams, projects, links…" aria-label="filter diagrams" />
+  <span class="count">{filtered.length} diagram{filtered.length === 1 ? '' : 's'}</span>
+</div>
 
 {#if data.editable}
   <form
     class="new"
     onsubmit={(e) => {
       e.preventDefault();
-      if (newProject && nameOk) goto(`/diagrams/${newProject}/${newName}/edit`);
+      if (newOwner && nameOk) goto(`/diagrams/${newOwner}/${newName}/edit`);
     }}
   >
     <strong>New diagram</strong>
-    <select bind:value={newProject} aria-label="project">
-      <option value="" disabled>project…</option>
-      {#each data.projects as p}<option value={p}>{p}</option>{/each}
+    <select bind:value={newOwner} aria-label="project or namespace">
+      <option value="" disabled>where…</option>
+      <optgroup label="Namespaces">
+        {#each data.owners.filter((o) => nsKeys.includes(o.value)) as o}<option value={o.value}>{o.label}</option>{/each}
+      </optgroup>
+      <optgroup label="Projects">
+        {#each data.owners.filter((o) => !nsKeys.includes(o.value)) as o}<option value={o.value}>{o.label}</option>{/each}
+      </optgroup>
     </select>
     <input bind:value={newName} placeholder="name (kebab-case)" aria-label="diagram name" />
-    <button class="btn" type="submit" disabled={!newProject || !nameOk}>Open editor</button>
-    <span class="hint">dev-only — saves to <code>diagrams/&lt;project&gt;/&lt;name&gt;.d2</code></span>
+    <button class="btn" type="submit" disabled={!newOwner || !nameOk}>Open editor</button>
   </form>
 {/if}
 
-{#if data.diagrams.length === 0}
-  <p class="muted">No diagrams yet.</p>
+{#each nsDiagrams as ns (ns.key)}
+  {#if ns.list.length || (data.editable && !q)}
+    <section>
+      <h2>{ns.label}</h2>
+      {#if ns.list.length}
+        <div class="grid">
+          {#each ns.list as d (d.name)}<Diagram {...d} editable={data.editable} />{/each}
+        </div>
+      {:else}
+        <p class="muted">
+          Nothing here yet — <a href="/diagrams?new={ns.key}">start one</a>.
+        </p>
+      {/if}
+    </section>
+  {/if}
+{/each}
+
+{#if projectCount}
+  <section>
+    <h2>Projects <span class="muted">({projectCount})</span></h2>
+    {#each Object.entries(projectGroups) as [project, list] (project)}
+      <h3><a href="/project/{project}">{project}</a></h3>
+      <div class="grid">
+        {#each list as d (d.name)}<Diagram {...d} editable={data.editable} />{/each}
+      </div>
+    {/each}
+  </section>
 {/if}
 
-{#each Object.entries(byProject) as [project, list]}
-  <section>
-    <h2><a href="/project/{project}">{project}</a></h2>
-    <div class="grid">
-      {#each list as d (d.name)}
-        <Diagram {...d} editable={data.editable} />
-      {/each}
-    </div>
-  </section>
-{/each}
+{#if filtered.length === 0}
+  <p class="muted">{q ? 'No diagrams match.' : 'No diagrams yet.'}</p>
+{/if}
 
 <style>
   h1 {
@@ -65,19 +114,30 @@
   }
   .lede,
   .muted,
-  .hint {
+  .count {
     color: var(--muted);
   }
-  .hint {
-    font-size: 0.8rem;
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    margin: 1rem 0;
+  }
+  .search {
+    flex: 1;
+    max-width: 420px;
   }
   h2 {
-    font-size: 1rem;
-    margin: 2rem 0 0.7rem;
+    font-size: 1.05rem;
+    margin: 2.2rem 0 0.8rem;
+  }
+  h3 {
+    font-size: 0.9rem;
+    margin: 1.4rem 0 0.6rem;
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
     gap: 1.2rem;
   }
   .new {
@@ -97,7 +157,7 @@
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 0.3rem 0.5rem;
+    padding: 0.35rem 0.55rem;
   }
   @media (max-width: 520px) {
     .grid {

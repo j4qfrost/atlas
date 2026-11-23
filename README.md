@@ -52,30 +52,54 @@ confidential denylist — otherwise `internal` (safe default). Forks/mirrors are
 
 ## Diagrams (D2)
 
-Portfolio architecture diagrams written in [D2](https://d2lang.com), shown on each project page
-and in the `/diagrams` gallery.
+A diagram viewer and editor for the whole portfolio, written in [D2](https://d2lang.com). It holds
+per-project architecture diagrams, cross-project maps, and ideation/planning diagrams for
+projects that don't exist yet. Nodes link straight to each project's Forgejo or GitHub repo.
 
 ```
-diagrams/<project>/<name>.d2        source (committed) — leading `# title:` / `# caption:` comments
-  → pnpm diagrams                   d2 CLI → data/diagrams/<project>/<name>.svg + data/diagrams.json
+diagrams/<owner>/<name>.d2        source (committed) — leading `# title:` / `# caption:` comments
+  owner = a project slug          → shown on that project's page (and public if the project is)
+        | portfolio               → cross-project maps        (internal-only)
+        | ideas                   → planning / future projects (internal-only)
+  → pnpm diagrams                 d2 CLI → data/diagrams/<owner>/<name>.svg + data/diagrams.json
 ```
 
-- **Hot reload:** under `pnpm dev`, the `scripts/vite-plugin-d2.mjs` plugin watches `diagrams/`.
-  Save a `.d2` file and it re-renders (~100ms) and swaps the image in place over HMR (no page
-  reload). A syntax error overlays d2's `line:col` diagnostics on the last good render.
-- **Live editor:** `/diagrams/<project>/<name>/edit` gives a source pane and a live preview, with
-  autosave. It is **dev + internal only** and returns 404 on any build or public view. Start a new
-  diagram from the `/diagrams` picker or a project's “+ new diagram” link.
-- **No d2 in CI/Docker:** rendered SVGs are committed. `src/lib/diagrams.test.ts` hashes every
-  source against the manifest, so editing a `.d2` file without re-rendering fails CI.
-  `pnpm diagrams:check` runs the same check without needing d2.
-- **Visibility:** a diagram is served only when its project is visible in the current view, so an
-  internal project's diagram returns 404 on the public deploy.
-- **Requires** the d2 CLI for rendering: `go install oss.terrastruct.com/d2@v0.7.2` (or set
-  `ATLAS_D2_BIN`). The default theme is D2 Dark Mauve (200); override it per file with
-  `vars: { d2-config: { theme-id: N } }`.
-- Claude sessions have the `d2` MCP server (i2y/d2mcp) for drafting diagrams. Save its D2 output
-  to `diagrams/<project>/<name>.d2` and the pipeline above takes over.
+- **Viewer:** `/diagrams/<owner>/<name>` inlines the SVG with zoom (Fit / 1:1 / ±). Clicking a
+  linked node opens its repo in a new tab. `/diagrams` is a filterable gallery with
+  Portfolio / Ideas / Projects sections. Project pages show their own diagrams plus **Appears
+  in** (maps that link to the project).
+- **Repo links on nodes:** write a shorthand and the renderer expands it from the synced snapshot:
+
+  ```d2
+  tansy: tansy {link: repo:tansy}        # GitHub when the project has one, else Forgejo
+  marjoram: marjoram {link: github:marjoram}      # GitHub (errors if there's no github.com remote)
+  moot: moot {link: forgejo:moot}     # Forgejo
+  atlas: atlas {link: project:atlas}  # the atlas project page
+  ```
+
+  GitHub URLs come from each checkout's own git remotes at `pnpm sync` time. Unknown projects,
+  a `github:` link without a remote, and any link that isn't `http(s)://`, `/path` or `#anchor`
+  fail the render with a line number.
+- **Public-view safety:** a diagram owned by a public project may not link to or name an
+  internal project (forks of public upstreams like chicory are exempt). There, `repo:` falls back
+  to the atlas page and `forgejo:` is refused, because Forgejo is private. `portfolio` and
+  `ideas` never render publicly. The build fails if any of these rules is broken.
+- **Hot reload:** under `pnpm dev`, saving a `.d2` re-renders it (~100ms) and swaps it in place
+  over HMR. A syntax error overlays d2's `line:col` diagnostics on the last good render.
+- **Editor:** `/diagrams/<owner>/<name>/edit` (or **New diagram** in the gallery, with starter
+  templates for projects, `ideas`, and `portfolio`). It has a source pane and a live preview,
+  autosaves, renders on save, and supports Delete. Available in the **internal** view under
+  `pnpm dev`, or on a running instance with `ATLAS_DIAGRAMS_EDIT=1`. Set that only on an
+  instance that runs from the git checkout (the snowman `node build` on :5801), so saves land in
+  the working tree for you to commit. That instance also needs `d2` on its PATH (or
+  `ATLAS_D2_BIN`). Leave it off on the Hetzner containers, which have no volume, so edits would
+  be lost.
+- **Bulk checks:** `node scripts/diagrams.mjs --validate diagrams/<owner>/*.d2` checks paths,
+  links, leaks and d2 compilation without writing anything, so it is safe to run in parallel.
+  `pnpm diagrams` renders whatever is stale. `pnpm diagrams:check` and the vitest gate fail CI
+  when a source changed without a re-render. CI and Docker never need d2.
+- **Requires** the d2 CLI for rendering (`go install oss.terrastruct.com/d2@v0.7.2`). The
+  default theme is D2 Dark Mauve (200). Claude sessions have the `d2` MCP server for drafting.
 
 ## Integrations (the "all services" seam)
 

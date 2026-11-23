@@ -90,7 +90,12 @@ describe('mergeProjects', () => {
   });
 
   it('tolerates a missing yml entry and missing neighbours/group', () => {
-    const [rec] = mergeProjects({ raw: [raw({ name: 'lonely' })], yml: {}, neighbors: {}, groups: [] });
+    const [rec] = mergeProjects({
+      raw: [raw({ name: 'lonely' })],
+      yml: {},
+      neighbors: {},
+      groups: []
+    });
     expect(rec.language).toBeUndefined();
     expect(rec.neighbors).toEqual([]);
     expect(rec.group).toBeNull();
@@ -146,5 +151,31 @@ describe('projectForRoot', () => {
     expect(projectForRoot('-home-frosty-Projects', projects)).toBeUndefined();
     expect(projectForRoot('-home-frosty-Projects-nope', projects)).toBeUndefined();
     expect(projectForRoot(null, projects)).toBeUndefined();
+  });
+});
+
+import { githubFromGitConfig, githubUrlFromRemote } from './merge.js';
+
+describe('githubUrlFromRemote', () => {
+  it.each([
+    ['git@github.com:j4qfrost/atlas.git', 'https://github.com/j4qfrost/atlas'],
+    ['https://github.com/chicory-dart/chicory.git', 'https://github.com/chicory-dart/chicory'],
+    ['ssh://git@github.com/j4qfrost/marjoram.git', 'https://github.com/j4qfrost/marjoram'],
+    ['https://tok@github.com/o/r', 'https://github.com/o/r']
+  ])('%s', (remote, web) => expect(githubUrlFromRemote(remote)).toBe(web));
+
+  it('ignores non-GitHub remotes', () => {
+    expect(githubUrlFromRemote('forgejo:j4qfrost/atlas.git')).toBeNull();
+    expect(githubUrlFromRemote('https://github.com.evil.test/o/r')).toBeNull();
+  });
+});
+
+describe('githubFromGitConfig', () => {
+  it('prefers a remote named github, then origin', () => {
+    const cfg = `[core]\n\tbare = false\n[remote "origin"]\n\turl = git@github.com:up/stream.git\n[remote "github"]\n\turl = git@github.com:me/fork.git\n`;
+    expect(githubFromGitConfig(cfg)).toBe('https://github.com/me/fork');
+  });
+  it('returns null without a github remote', () => {
+    expect(githubFromGitConfig('[remote "origin"]\n\turl = forgejo:me/x.git\n')).toBeNull();
   });
 });

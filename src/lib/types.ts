@@ -116,6 +116,8 @@ export interface DiagramMeta {
   name: string;
   title: string;
   caption: string;
+  /** projects this diagram links to via forgejo:/github:/repo:/project: shorthands */
+  links?: string[];
   /** sha256 of the .d2 source at render time — the staleness gate compares against this. */
   sourceSha: string;
   /** sha256 of the rendered SVG — its prefix is the cache-busting `?v=`. */

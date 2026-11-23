@@ -1,23 +1,24 @@
-import { error } from '@sveltejs/kit';
-import { findProject } from '$lib/server/data';
 import {
-  NEW_DIAGRAM_TEMPLATE,
   assertEditable,
-  diagramsFor,
+  findDiagram,
+  isNamespace,
+  newDiagramTemplate,
+  ownerVisible,
   readDiagramSource
 } from '$lib/server/diagrams';
+import { error } from '@sveltejs/kit';
 
 export const load = async ({ params }) => {
-  assertEditable(); // dev + internal only — 404 on any deploy
-  const project = findProject(params.project);
-  if (!project) throw error(404, `no project named "${params.project}"`);
+  assertEditable(); // internal + (dev | ATLAS_DIAGRAMS_EDIT=1) — 404 everywhere else
+  if (!ownerVisible(params.project))
+    throw error(404, `no project or namespace "${params.project}"`);
   const source = await readDiagramSource(params.project, params.name);
-  const meta = (await diagramsFor(params.project)).find((d) => d.name === params.name) ?? null;
   return {
-    project: project.name,
+    project: params.project,
     name: params.name,
+    namespace: isNamespace(params.project),
     isNew: source === null,
-    source: source ?? NEW_DIAGRAM_TEMPLATE(project.name, params.name),
-    meta
+    source: source ?? newDiagramTemplate(params.project, params.name),
+    meta: (await findDiagram(params.project, params.name)) ?? null
   };
 };

@@ -24,7 +24,14 @@ export function d2HotReload() {
 
       const render = async (project, name) => {
         const t0 = performance.now();
-        const r = await renderSource(project, name);
+        let r;
+        try {
+          r = await renderSource(project, name);
+        } catch (e) {
+          // never let a render failure take down the dev server
+          r = { ok: false, error: String(e) };
+        }
+        if (r.missing) return; // removed while queued — the unlink handler reports it
         const ms = Math.round(performance.now() - t0);
         if (r.ok) {
           log.info(`[d2] ${project}/${name} rendered (${ms}ms)`, { timestamp: true });
