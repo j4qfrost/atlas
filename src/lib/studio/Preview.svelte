@@ -108,9 +108,11 @@
     tx = drag.tx + dx;
     ty = drag.ty + dy;
   }
+  let dragged = false;
   function up(e: PointerEvent) {
     const d = drag;
     drag = null;
+    dragged = !!d?.moved;
     if (!d || d.moved) return;
     pick(e);
   }
@@ -134,9 +136,12 @@
   }
 
   function click(e: MouseEvent) {
-    const a = (e.target as Element).closest('a');
+    // The stage captured the pointer, so the click's target is the stage, not the link —
+    // hit-test the element under the cursor, as pick() does.
+    const a = document.elementFromPoint(e.clientX, e.clientY)?.closest('a');
     if (!a) return;
     e.preventDefault();
+    if (dragged) return; // the end of a pan, not a click
     const href = a.getAttribute('href') ?? a.getAttribute('xlink:href');
     if (href && (e.ctrlKey || e.metaKey)) window.open(href, '_blank', 'noopener,noreferrer');
   }

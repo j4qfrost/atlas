@@ -1,4 +1,5 @@
-import { currentView, findProject } from '$lib/server/data';
+import { autolinkSvg } from '$lib/diagramAutolink';
+import { currentView, findProject, loadProjects } from '$lib/server/data';
 import {
   NAMESPACES,
   diagramsFor,
@@ -15,9 +16,15 @@ export const load = async ({ params }) => {
   const meta = await findDiagram(params.project, params.name);
   if (!meta) throw error(404, 'Not found');
   const owner = findProject(params.project);
+  // Nodes named after a project link to its page — only projects this view can open.
+  const auto = autolinkSvg(
+    await readDiagramSvg(params.project, params.name),
+    new Set(loadProjects().map((p) => p.name))
+  );
   return {
     meta,
-    svg: await readDiagramSvg(params.project, params.name),
+    svg: auto.svg,
+    links: [...new Set([...(meta.links ?? []), ...auto.linked])].sort(),
     ownerLabel: isNamespace(params.project)
       ? NAMESPACES[params.project as keyof typeof NAMESPACES]
       : params.project,
