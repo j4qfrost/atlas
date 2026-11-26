@@ -5,6 +5,8 @@ export const ROOT: string;
 export const SRC_DIR: string;
 export const OUT_DIR: string;
 export const MANIFEST: string;
+/** the checkout the current call reads/writes (per-request studio worktree, else ROOT) */
+export function root(): string;
 export const SEGMENT_RE: RegExp;
 export const NAMESPACES: Record<string, string>;
 export function isValidOwner(owner: string): boolean;

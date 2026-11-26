@@ -48,7 +48,7 @@
   </main>
   <footer>
     <span>atlas — a map of <code>~/Projects</code></span>
-    <span>{data.view === 'public' ? 'public showcase' : 'internal hub'}</span>
+    <span>{data.view === 'internal' ? 'internal hub' : data.shared ? 'shared with you via Forgejo' : 'public showcase'}</span>
   </footer>
 </div>
 

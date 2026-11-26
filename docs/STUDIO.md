@@ -56,15 +56,19 @@ That buys nothing the route-group split didn't already provide.
 
 | Trigger | What it would actually need |
 |---|---|
-| **Several people editing at once** | Shared state (a CRDT such as Yjs), real auth, and a store other than one git working tree. This is a backend change; the current UI would hold. |
+| **Several people editing at once** | **Partly done** (2026-11-26, [`ACCESS.md`](ACCESS.md)): Forgejo-derived per-repo grants and one git worktree + PR per editor. Live co-editing of the *same* file would still need shared state (a CRDT such as Yjs). |
 | ~~Editing on the Hetzner containers~~ | **Done** (atlas#7): Forgejo OAuth + allowlist, a studio clone on a volume, and commits that push a branch and open a PR. |
 | **Editing more document types** (workspace notes, reports, tags) | Generalize `(app)/studio` into a workspace shell where each document type registers an editor and a preview. This is an incremental refactor, not a rewrite. |
 | **Drag-to-move visual editing** | d2 lays diagrams out automatically, so positions aren't stored in the source. Structured edits (rename a node, set a shape or style from a property panel) would go through d2's Go `oracle` API, behind a small sidecar or d2's WASM build. Click-to-source plus completion is the right model for a text-first format. |
 
 ## Safety notes
 
-- Every studio route calls `assertEditable()`: internal view, and either `pnpm dev` or
-  `ATLAS_DIAGRAMS_EDIT=1`. Otherwise it returns 404.
+- Every studio route calls `assertEditable()`: Forgejo write access on at least one owner, and
+  either `pnpm dev` or `ATLAS_DIAGRAMS_EDIT=1`. Otherwise it returns 404. Every read or write of
+  one diagram also calls `assertCanEdit(owner)`, which needs write on *that* owner's repo (403 if
+  the viewer can only read it). See [`ACCESS.md`](ACCESS.md).
+- In push mode each editor works in their own git worktree on `studio-<login>`, so editors never
+  see or commit each other's work.
 - Every write checks same-origin.
 - Preview renders are capped at two concurrent `d2` processes (429 beyond that).
 - Commits:

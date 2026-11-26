@@ -1,11 +1,11 @@
 // Resumes landing — role-tailored resume variants served by tsuzuki, proxied here.
 // Internal-only: resumes are personal artifacts, never exposed on the public deploy.
 
-import { requireInternal } from '$lib/server/data';
+import { requireOwner } from '$lib/server/data';
 import { resumeManifest } from '$lib/server/integrations/tsuzuki';
 
 export const load = async () => {
-  requireInternal();
+  requireOwner();
   const result = await resumeManifest();
   return {
     manifest: result.ok ? result.data : null,

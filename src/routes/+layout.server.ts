@@ -9,8 +9,10 @@ export const load = async ({ locals, url }) => ({
   hasPublicReports: (await publicReports()).length > 0,
   // Diagrams nav entry — shown when any diagram is visible in this view (or in the dev editor)
   hasDiagrams: editorEnabled() || (await listDiagrams()).length > 0,
-  // Studio nav entry + edit affordances (internal view and pnpm dev / ATLAS_DIAGRAMS_EDIT=1)
+  // Studio nav entry (Forgejo write on some owner, on an instance that can save)
   editor: editorEnabled(),
+  // public view, but Forgejo grants this viewer more than the public portfolio
+  shared: locals.view === 'public' && locals.access?.beyondPublic === true,
   // OAuth mode: show Sign in / the signed-in account in the header
   auth: authEnabled()
     ? {

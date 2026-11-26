@@ -181,16 +181,24 @@ atlas runs **once**, on the Hetzner CI VM (`ci-cloud`), at **https://atlas.legio
 (Cloudflare Tunnel → the `atlas` container on `ci_default`, network alias `atlas-public`). Every
 push to `main` rebuilds and recreates it (`.forgejo/workflows/ci.yml` → `deploy/hetzner-compose.yml`).
 
-**Who sees what:** with `ATLAS_AUTH_SECRET` set the view is decided per request.
+**Who sees what:** with `ATLAS_AUTH_SECRET` set, access comes from **Forgejo repository
+permissions**, resolved per request with the viewer's own token. The full model is in
+[`docs/ACCESS.md`](docs/ACCESS.md).
 
-- **Public:** anonymous visitors, and signed-in accounts that aren't allowlisted, get the
-  public portfolio.
-- **Internal:** signing in at `/login` with an account on `ATLAS_AUTH_ALLOW` unlocks every
-  project, the workspace notes, private reports, resumes, and the studio.
+- **Public:** anonymous visitors get the public portfolio.
+- **Forgejo accounts:** a signed-in account sees every project whose repo it can read on Forgejo,
+  whether it owns the repo, is a collaborator, or is on an org team. It can edit diagrams in the
+  studio for every repo it can write. Grant access by adding collaborators or org teams on
+  Forgejo; atlas picks the change up within `ATLAS_ACCESS_TTL` (60 s).
+- **Owner:** admin on the namespace repo (`ATLAS_NAMESPACE_REPO`, default `j4qfrost/atlas`) also
+  unlocks the portfolio/ideas maps, workspace notes, private reports and resumes.
+- **Break-glass:** accounts on the optional `ATLAS_AUTH_ALLOW` list are site admins on any
+  provider.
 - **Login methods:** Forgejo (git.legionofweird.dev) is wired. GitHub and Discord need only their
   `ATLAS_OAUTH_<P>_ID/_SECRET` set (see the top of `src/lib/server/oauth.ts`).
-- **Session:** an HMAC-signed cookie. The allowlist is re-checked on every request, and every
-  response is `private, no-store` + `Vary: cookie`.
+- **Session:** an HMAC-signed profile cookie, plus the Forgejo token set AES-256-GCM-encrypted
+  in a second cookie. The token is refreshed before it expires. Grants are cached for 60 s per
+  account, and every signed-in response is `private, no-store` + `Vary: cookie`.
 - **Without `ATLAS_AUTH_SECRET`** the old per-process `ATLAS_VIEW` behaviour applies, which is
   what `pnpm dev` uses.
 
@@ -200,13 +208,15 @@ to its environment and nowhere else. Their source values are in the vault (Ops f
 | Secret | What it is |
 |---|---|
 | `atlas_auth_secret` | session signing key ("Atlas Auth Secret") |
-| `atlas_auth_allow` | allowlist, e.g. `forgejo:j4qfrost github:<login> discord:<user id>` |
+| `atlas_auth_allow` | optional break-glass site admins, e.g. `forgejo:j4qfrost github:<login>` |
 | `atlas_oauth_forgejo_id` / `_secret` | the "atlas" OAuth2 app on Forgejo ("Atlas OAuth Forgejo") |
 | `atlas_studio_git_token` | `write:repository`-scoped Forgejo token for studio pushes ("Atlas Studio Git Token") |
 
 **Studio on the box:**
-- `deploy/entrypoint.sh` clones the repo into `~/atlas-data/studio/atlas` on branch `studio`.
-- Saves land in that clone. **Commit** pushes `studio` and opens or reuses a PR into `main`.
+- `deploy/entrypoint.sh` clones the repo into `~/atlas-data/studio/atlas` (the base clone).
+- Each editor gets their own worktree, `~/atlas-data/studio/worktrees/<login>-<id>`, on branch
+  `studio-<login>`. Saves land there. **Commit** pushes that branch and opens or reuses that
+  editor's PR into `main`. It includes only diagrams of repos they can write on Forgejo.
 - Merge it with a **merge commit**, not a squash, so the branch can fast-forward afterwards.
 - Visitors keep seeing the diagrams baked into the image (`ATLAS_PUBLISHED_ROOT=/app`) until that
   merge redeploys.

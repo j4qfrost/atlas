@@ -5,14 +5,14 @@
 // Rendered output is read via fs — never `import`ed — so dev writes stay outside Vite's module
 // graph (no full reloads).
 //
-// Visibility: a project diagram is served only when its project is visible in the current view
-// (findProject); namespace diagrams (portfolio/ideas) are INTERNAL-ONLY. A public deploy never
-// leaks an internal project's or a planning diagram.
+// Access (access.ts — Forgejo is the source of truth): a diagram inherits its OWNER's level.
+//   project <p>          → the viewer's level on p's Forgejo repo (public projects: read for all)
+//   portfolio / ideas    → the viewer's level on the namespace repo (never public)
+// read → view it; write → edit it in the studio.
 //
-// Editing (read/write/delete source, render on save) is INTERNAL-only and enabled under
-// `pnpm dev` or when ATLAS_DIAGRAMS_EDIT=1 — set that only on an instance that runs from the git
-// checkout (snowman), where saves land in the working tree to commit. Off on the Hetzner
-// containers (no volume: edits would be lost on redeploy) and always off in the public view.
+// Editing (read/write/delete source, render on save) additionally needs the instance to allow it:
+// `pnpm dev`, or ATLAS_DIAGRAMS_EDIT=1 on an instance with a git checkout to save into (the box's
+// studio clone; each editor gets their own worktree there — see studioRoot.ts).
 
 import { dev } from '$app/environment';
 import { readFile, rm } from 'node:fs/promises';
@@ -22,6 +22,7 @@ import {
   NAMESPACES,
   ROOT,
   SEGMENT_RE,
+  root,
   listSources,
   parseMeta,
   publicLeaks,
@@ -31,7 +32,9 @@ import {
   renderInput,
   renderSource
 } from '../../../scripts/diagrams.mjs';
-import { currentView, findProject, loadProjects } from './data';
+import { atLeast, type Level } from './access';
+import { currentAccess, loadProjects, projectLevel } from './data';
+import { ensureStudioRoot, pushMode } from './studioRoot';
 import type { DiagramMeta } from '$lib/types';
 import { parseDiagnostics } from '$lib/studio/diagnostics';
 import type { Diagnostic, PreviewResult, StudioEntry } from '$lib/studio/types';
@@ -45,11 +48,17 @@ export { NAMESPACES, SEGMENT_RE, sha256 };
 // studio clone on a volume (ATLAS_ROOT) whose branch may hold edits that aren't merged yet — so
 // readers who can't edit (the public) are served the PUBLISHED copy baked into the image instead
 // (ATLAS_PUBLISHED_ROOT, = /app). Edits go live only when their PR merges and the image rebuilds.
-const SRC_DIR = join(ROOT, 'diagrams');
+const srcDir = () => join(root(), 'diagrams');
 const PUBLISHED_ROOT = process.env.ATLAS_PUBLISHED_ROOT
   ? resolve(process.env.ATLAS_PUBLISHED_ROOT)
   : ROOT;
-const readRoot = () => (editorEnabled() ? ROOT : PUBLISHED_ROOT);
+// Editors read their own checkout (so their saves show up for them); everyone else, and an editor
+// whose per-user worktree doesn't exist yet, reads what's published.
+const readRoot = () => {
+  if (!editorEnabled()) return PUBLISHED_ROOT;
+  const r = root();
+  return pushMode() && r === ROOT ? PUBLISHED_ROOT : r;
+};
 const outDir = () => join(readRoot(), 'data', 'diagrams');
 const manifestPath = () => join(readRoot(), 'data', 'diagrams.json');
 
@@ -67,20 +76,39 @@ function assertId(owner: string, name: string): void {
 
 export const isNamespace = (owner: string): boolean => Object.hasOwn(NAMESPACES, owner);
 
-/** Can the current view see diagrams owned by `owner`? */
-export function ownerVisible(owner: string): boolean {
-  if (isNamespace(owner)) return currentView() === 'internal';
-  return Boolean(findProject(owner));
+/** The viewer's level on an owner (a project or a namespace). */
+export function ownerLevel(owner: string): Level {
+  return isNamespace(owner) ? currentAccess().namespace() : projectLevel(owner);
 }
+
+/** Can the viewer see diagrams owned by `owner`? */
+export const ownerVisible = (owner: string): boolean => atLeast(ownerLevel(owner), 'read');
 
 // ── editor gate ──────────────────────────────────────────────────────────────────────────────
 
-/** The live editor: internal view, and either `pnpm dev` or ATLAS_DIAGRAMS_EDIT=1. */
-export const editorEnabled = (): boolean =>
-  currentView() === 'internal' && (dev || process.env.ATLAS_DIAGRAMS_EDIT === '1');
+/** This instance can save edits at all: `pnpm dev`, or ATLAS_DIAGRAMS_EDIT=1. */
+const editingAvailable = () => dev || process.env.ATLAS_DIAGRAMS_EDIT === '1';
 
-export function assertEditable(): void {
+/** The studio is open to this viewer: editing is available and they can write SOME owner. */
+export const editorEnabled = (): boolean => editingAvailable() && currentAccess().anyWrite;
+
+/** Can the viewer edit diagrams owned by `owner`? */
+export const canEdit = (owner: string): boolean =>
+  editingAvailable() && atLeast(ownerLevel(owner), 'write');
+
+/** 404 unless the studio is open to this viewer; prepares their worktree (push mode). */
+export async function assertEditable(): Promise<void> {
   if (!editorEnabled()) throw error(404, 'Not found');
+  await ensureStudioRoot();
+}
+
+/** {@link assertEditable}, plus write access on this owner (403 if they can see it, else 404). */
+export async function assertCanEdit(owner: string): Promise<void> {
+  await assertEditable();
+  if (!SEGMENT_RE.test(owner)) throw error(400, 'invalid owner');
+  if (canEdit(owner)) return;
+  if (ownerVisible(owner)) throw error(403, `you have read-only access to ${owner} on Forgejo`);
+  throw error(400, `unknown project or namespace "${owner}"`);
 }
 
 // ── manifest ─────────────────────────────────────────────────────────────────────────────────
@@ -90,11 +118,12 @@ export function assertEditable(): void {
 let publishedCache: DiagramMeta[] | null = null;
 
 async function manifest(): Promise<DiagramMeta[]> {
-  const editing = editorEnabled();
-  // Cacheable only when nothing can write to what non-editors read: a separate published copy, or
-  // an instance with editing off. (Same-root editing instances re-read so saves show up publicly.)
+  // Cacheable only when reading the published copy and nothing can write to it: a separate
+  // published root, or an instance with editing off. (Same-root editing instances re-read.)
   const cacheable =
-    !dev && !editing && (PUBLISHED_ROOT !== ROOT || process.env.ATLAS_DIAGRAMS_EDIT !== '1');
+    !dev &&
+    readRoot() === PUBLISHED_ROOT &&
+    (PUBLISHED_ROOT !== ROOT || process.env.ATLAS_DIAGRAMS_EDIT !== '1');
   if (publishedCache && cacheable) return publishedCache;
   let entries: DiagramMeta[];
   try {
@@ -156,12 +185,12 @@ export async function readVisibleSource(owner: string, name: string): Promise<st
   }
 }
 
-/** Owners a new diagram can be created under, namespaces first. */
+/** Owners the viewer can create diagrams under (write access), namespaces first. */
 export function diagramOwners(): { value: string; label: string }[] {
   return [
     ...Object.entries(NAMESPACES).map(([value, label]) => ({ value, label })),
     ...loadProjects().map((p) => ({ value: p.name, label: p.name }))
-  ];
+  ].filter((o) => canEdit(o.value));
 }
 
 // ── editor surface ───────────────────────────────────────────────────────────────────────────
@@ -232,10 +261,10 @@ ${owner} -> output: produce
 
 /** The .d2 source, or null when the diagram doesn't exist yet (the editor then seeds a template). */
 export async function readDiagramSource(owner: string, name: string): Promise<string | null> {
-  assertEditable();
   assertId(owner, name);
+  await assertCanEdit(owner);
   try {
-    return await readFile(safePath(SRC_DIR, owner, `${name}.d2`), 'utf8');
+    return await readFile(safePath(srcDir(), owner, `${name}.d2`), 'utf8');
   } catch {
     return null;
   }
@@ -261,12 +290,11 @@ export async function saveDiagramSource(
    */
   baseSha?: string | null
 ): Promise<SaveResult> {
-  assertEditable();
   assertId(owner, name);
-  if (!ownerVisible(owner)) throw error(400, `unknown project or namespace "${owner}"`);
+  await assertCanEdit(owner);
   if (source.length > 256 * 1024) throw error(413, 'diagram source too large');
   const { mkdir, writeFile } = await import('node:fs/promises');
-  const p = safePath(SRC_DIR, owner, `${name}.d2`);
+  const p = safePath(srcDir(), owner, `${name}.d2`);
   if (baseSha !== undefined) {
     const current = await readDiagramSource(owner, name);
     const currentSha = current === null ? null : sha256(current);
@@ -286,9 +314,9 @@ export async function saveDiagramSource(
 
 /** Delete a diagram: source, rendered SVG and manifest entry. */
 export async function deleteDiagram(owner: string, name: string): Promise<void> {
-  assertEditable();
   assertId(owner, name);
-  await rm(safePath(SRC_DIR, owner, `${name}.d2`), { force: true });
+  await assertCanEdit(owner);
+  await rm(safePath(srcDir(), owner, `${name}.d2`), { force: true });
   await removeSource(owner, name);
 }
 
@@ -301,9 +329,7 @@ let inflight = 0;
 
 /** Render source → SVG WITHOUT writing anything (the studio's live preview). */
 export async function previewDiagram(owner: string, source: string): Promise<PreviewResult> {
-  assertEditable();
-  if (!SEGMENT_RE.test(owner) || !ownerVisible(owner))
-    throw error(400, `unknown project or namespace "${owner}"`);
+  await assertCanEdit(owner);
   if (source.length > 256 * 1024) throw error(413, 'diagram source too large');
   if (inflight >= MAX_PREVIEWS) throw error(429, 'renderer busy');
   inflight++;
@@ -323,12 +349,12 @@ export async function previewDiagram(owner: string, source: string): Promise<Pre
   }
 }
 
-/** Every editable source — including ones that never rendered — for the studio file tree. */
+/** Every source the viewer can edit — including never-rendered ones — for the studio tree. */
 export async function studioEntries(): Promise<StudioEntry[]> {
-  assertEditable();
+  await assertEditable();
   const byId = new Map((await manifest()).map((e) => [`${e.project}/${e.name}`, e]));
   return (await listSources())
-    .filter((s) => ownerVisible(s.project))
+    .filter((s) => canEdit(s.project))
     .map((s) => {
       const e = byId.get(`${s.project}/${s.name}`);
       return { project: s.project, name: s.name, title: e?.title ?? s.name, unrendered: !e };
@@ -344,9 +370,10 @@ export async function renameDiagram(
   from: { owner: string; name: string },
   to: { owner: string; name: string }
 ): Promise<SaveResult> {
-  assertEditable();
   assertId(from.owner, from.name);
   if (!SEGMENT_RE.test(to.owner) || !SEGMENT_RE.test(to.name)) throw error(400, 'invalid name');
+  await assertCanEdit(from.owner);
+  await assertCanEdit(to.owner);
   if (from.owner === to.owner && from.name === to.name) throw error(400, 'same name');
   const source = await readDiagramSource(from.owner, from.name);
   if (source === null) throw error(404, 'Not found');

@@ -7,8 +7,9 @@
 <section class="login">
   <h1>Sign in</h1>
   <p class="lead">
-    The portfolio is public. Signing in with an allowlisted account unlocks private projects,
-    workspace notes, and the diagram studio.
+    The portfolio is public. Sign in with Forgejo to see the private projects your Forgejo
+    account can read, and to edit diagrams for the ones it can write — grants come straight from
+    Forgejo collaborators and organization teams.
   </p>
   {#if data.message}<p class="msg" role="alert">{data.message}</p>{/if}
   <div class="providers">

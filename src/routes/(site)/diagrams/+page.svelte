@@ -2,7 +2,8 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import Diagram from '$lib/components/Diagram.svelte';
-  import type { Diagram as D } from '$lib/server/diagrams';
+  import type { Diagram as Base } from '$lib/server/diagrams';
+  type D = Base & { editable: boolean };
 
   let { data } = $props();
 
@@ -76,12 +77,12 @@
 {/if}
 
 {#each nsDiagrams as ns (ns.key)}
-  {#if ns.list.length || (data.editable && !q)}
+  {#if ns.list.length || (data.owners.some((o) => o.value === ns.key) && !q)}
     <section>
       <h2>{ns.label}</h2>
       {#if ns.list.length}
         <div class="grid">
-          {#each ns.list as d (d.name)}<Diagram {...d} editable={data.editable} />{/each}
+          {#each ns.list as d (d.name)}<Diagram {...d} editable={d.editable} />{/each}
         </div>
       {:else}
         <p class="muted">
@@ -98,7 +99,7 @@
     {#each Object.entries(projectGroups) as [project, list] (project)}
       <h3><a href="/project/{project}">{project}</a></h3>
       <div class="grid">
-        {#each list as d (d.name)}<Diagram {...d} editable={data.editable} />{/each}
+        {#each list as d (d.name)}<Diagram {...d} editable={d.editable} />{/each}
       </div>
     {/each}
   </section>

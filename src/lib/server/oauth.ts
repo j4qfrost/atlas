@@ -1,13 +1,18 @@
-// OAuth sign-in (Forgejo / GitHub / Discord) that unlocks the internal view for allowlisted
-// accounts. One atlas instance then serves both audiences: anonymous visitors (and any signed-in
-// account NOT on the allowlist) get the public view; allowlisted accounts get everything.
+// OAuth sign-in (Forgejo / GitHub / Discord). One atlas instance serves every audience:
+//   - anyone → the public portfolio;
+//   - Forgejo sign-in → whatever that account can reach on Forgejo (see access.ts): the token is
+//     requested with read:repository and kept encrypted in the session cookie so grants can be
+//     re-resolved (and refreshed) without asking the user to sign in again;
+//   - an ATLAS_AUTH_ALLOW account on any provider → site admin (break-glass).
 //
 // Configuration (all env, read per call so tests can vary it):
 //   ATLAS_AUTH_SECRET             ≥32 chars — signs cookies. Setting it switches the instance to
 //                                 OAuth mode: the view comes from the session, not ATLAS_VIEW.
-//   ATLAS_AUTH_ALLOW              "forgejo:j4qfrost github:someone discord:1234567890"
+//   ATLAS_AUTH_ALLOW              optional site admins: "forgejo:j4qfrost github:someone discord:1234…"
 //                                 (space/comma separated; matches login case-insensitively or the
 //                                 provider's numeric/stable id)
+//   ATLAS_OAUTH_FORGEJO_SCOPE     default "openid profile read:repository" — the token must be able
+//                                 to call GET /user/repos and nothing more
 //   ATLAS_ORIGIN                  public origin for redirect_uri (default: the request origin)
 //   ATLAS_OAUTH_<P>_ID / _SECRET  per provider (FORGEJO, GITHUB, DISCORD); a provider is offered
 //                                 only when both are set
@@ -21,6 +26,8 @@ import { createHash } from 'node:crypto';
 export type ProviderId = 'forgejo' | 'github' | 'discord';
 
 export const SESSION_COOKIE = 'atlas_session';
+/** the viewer's Forgejo token set, AES-GCM-encrypted (see viewer.ts) */
+export const TOKEN_COOKIE = 'atlas_fgt';
 export const STATE_COOKIE = 'atlas_oauth';
 /** signed-in session lifetime */
 export const SESSION_TTL = 60 * 60 * 24 * 14;
@@ -86,8 +93,8 @@ function provider(id: ProviderId): Provider | null {
       clientSecret,
       authorizeUrl: `${base}/login/oauth/authorize`,
       tokenUrl: `${internal}/login/oauth/access_token`,
-      // OIDC userinfo only — the token never gets repo/API scopes
-      scope: 'openid profile',
+      // userinfo + read-only repo listing (permissions come from GET /user/repos)
+      scope: env('ATLAS_OAUTH_FORGEJO_SCOPE') ?? 'openid profile read:repository',
       pkce: true,
       async fetchUser(token) {
         const u = await getJson(`${internal}/login/oauth/userinfo`, token);
@@ -178,7 +185,7 @@ export function parseAllowlist(raw: string | undefined): Map<ProviderId, Set<str
   return out;
 }
 
-/** Is this signed-in account allowed into the internal view? (login or stable id) */
+/** Is this signed-in account a site admin (break-glass allowlist)? (login or stable id) */
 export function isAllowed(
   user: Pick<User, 'provider' | 'id' | 'login'>,
   raw = env('ATLAS_AUTH_ALLOW')
@@ -217,32 +224,66 @@ export function authorizeUrl(
   return u.toString();
 }
 
-/** Exchange the code and fetch the account. Throws on any provider error. */
-export async function completeLogin(
-  id: ProviderId,
-  origin: string,
-  code: string,
-  verifier: string
-): Promise<User> {
-  const p = provider(id);
-  if (!p) throw new Error(`${id} sign-in is not configured`);
-  const body = new URLSearchParams({
-    grant_type: 'authorization_code',
-    code,
-    redirect_uri: redirectUri(origin, id),
-    client_id: p.clientId,
-    client_secret: p.clientSecret
-  });
-  if (p.pkce) body.set('code_verifier', verifier);
+/** A provider token set. Only Forgejo's is kept (encrypted in the session); others are dropped. */
+export interface Tokens {
+  access: string;
+  refresh: string | null;
+  /** unix seconds when `access` expires (0 = unknown) */
+  exp: number;
+}
+
+async function tokenRequest(p: Provider, body: URLSearchParams): Promise<Tokens> {
+  body.set('client_id', p.clientId);
+  body.set('client_secret', p.clientSecret);
   const r = await fetch(p.tokenUrl, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     body,
     signal: AbortSignal.timeout(10_000)
   });
-  const j = (await r.json().catch(() => ({}))) as { access_token?: string; error?: string };
-  if (!r.ok || !j.access_token) throw new Error(`token exchange failed: ${j.error ?? r.status}`);
-  return p.fetchUser(j.access_token);
+  const j = (await r.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    error?: string;
+  };
+  if (!r.ok || !j.access_token) throw new Error(`token request failed: ${j.error ?? r.status}`);
+  return {
+    access: j.access_token,
+    refresh: j.refresh_token ?? null,
+    exp: j.expires_in ? Math.floor(Date.now() / 1000) + j.expires_in : 0
+  };
+}
+
+/** Exchange the code and fetch the account. Throws on any provider error. */
+export async function completeLogin(
+  id: ProviderId,
+  origin: string,
+  code: string,
+  verifier: string
+): Promise<{ user: User; tokens: Tokens }> {
+  const p = provider(id);
+  if (!p) throw new Error(`${id} sign-in is not configured`);
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: redirectUri(origin, id)
+  });
+  if (p.pkce) body.set('code_verifier', verifier);
+  const tokens = await tokenRequest(p, body);
+  return { user: await p.fetchUser(tokens.access), tokens };
+}
+
+/** Trade a Forgejo refresh token for a new token set. Throws when it's expired or revoked. */
+export async function refreshForgejo(refresh: string): Promise<Tokens> {
+  const p = provider('forgejo');
+  if (!p) throw new Error('forgejo sign-in is not configured');
+  const t = await tokenRequest(
+    p,
+    new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh })
+  );
+  // Forgejo may not rotate the refresh token — keep the old one then
+  return { ...t, refresh: t.refresh ?? refresh };
 }
 
 /** Only same-site relative paths survive as a post-login destination. */
