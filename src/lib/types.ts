@@ -124,4 +124,8 @@ export interface DiagramMeta {
   renderSha?: string;
   /** sha256 of the rendered SVG — its prefix is the cache-busting `?v=`. */
   svgSha: string;
+  /** layout engine the untangle harness picked (scripts/untangle.mjs) */
+  layout?: string;
+  /** readability score of the committed render */
+  tangle?: { crossings: number; edges: number; alternatives?: Record<string, number> };
 }

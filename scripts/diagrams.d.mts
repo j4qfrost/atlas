@@ -32,7 +32,21 @@ export function parseSourcePath(abs: string): DiagramId | null;
 export function sourcePath(project: string, name: string): string;
 export function svgPath(project: string, name: string): string;
 export function parseMeta(source: string, name: string): { title: string; caption: string };
-export function renderD2(source: string, opts?: { timeoutMs?: number }): Promise<RenderResult>;
+export function renderD2(
+  source: string,
+  opts?: { timeoutMs?: number; layout?: string }
+): Promise<RenderResult>;
+export interface Tangle {
+  crossings: number;
+  edges: number;
+  alternatives?: Record<string, number>;
+}
+export function renderBest(
+  source: string,
+  opts?: { timeoutMs?: number }
+): Promise<
+  { ok: true; svg: string; layout: string; tangle: Tangle } | { ok: false; error: string }
+>;
 export function renderInput(
   project: string,
   source: string
