@@ -1,9 +1,9 @@
-import { loadProjects } from '$lib/server/data';
-import { editorEnabled, listDiagrams } from '$lib/server/diagrams';
+import { NAMESPACES, diagramOwners, editorEnabled, listDiagrams } from '$lib/server/diagrams';
 
 export const load = async () => ({
   diagrams: await listDiagrams(),
+  namespaces: NAMESPACES,
   editable: editorEnabled(),
-  // for the dev-only "new diagram" picker
-  projects: editorEnabled() ? loadProjects().map((p) => p.name) : []
+  // for the "new diagram" picker (namespaces first, then every visible project)
+  owners: editorEnabled() ? diagramOwners() : []
 });

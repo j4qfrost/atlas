@@ -1,5 +1,5 @@
 import { findProject, loadProjects } from '$lib/server/data';
-import { diagramsFor, editorEnabled } from '$lib/server/diagrams';
+import { diagramsFor, diagramsLinking, editorEnabled } from '$lib/server/diagrams';
 import { resolveNeighbors } from '$lib/views';
 import { error } from '@sveltejs/kit';
 import type { ProjectRecord } from '$lib/types';
@@ -20,6 +20,8 @@ export const load = async ({ params }) => {
     neighbors,
     related,
     diagrams: await diagramsFor(project.name),
+    // portfolio maps / other projects' diagrams whose nodes link to this project
+    appearsIn: await diagramsLinking(project.name),
     diagramsEditable: editorEnabled()
   };
 };

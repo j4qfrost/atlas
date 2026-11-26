@@ -4,7 +4,7 @@
 import type { LiveStatus } from '$lib/types';
 import { type IntegrationResult, fail, ok, safeFetch } from './types.js';
 
-const FORGEJO_URL = process.env.FORGEJO_URL ?? 'https://snowman.example.ts.net:8443';
+const FORGEJO_URL = process.env.FORGEJO_URL ?? 'https://git.legionofweird.dev';
 const FORGEJO_TOKEN = process.env.FORGEJO_TOKEN;
 const OWNER = 'j4qfrost';
 

@@ -14,16 +14,33 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// The atlas root. From the CLI / vite plugin this file sits in scripts/; once the SvelteKit server
+// bundles it (the live editor renders on save) import.meta.url points into build/, so fall back to
+// ATLAS_ROOT or the working directory (both deploys run from the atlas root).
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const ROOT = process.env.ATLAS_ROOT
+  ? resolve(process.env.ATLAS_ROOT)
+  : basename(HERE) === 'scripts'
+    ? resolve(HERE, '..')
+    : process.cwd();
 export const SRC_DIR = join(ROOT, 'diagrams');
 export const OUT_DIR = join(ROOT, 'data', 'diagrams');
 export const MANIFEST = join(ROOT, 'data', 'diagrams.json');
 
 /** Single safe path segment — guards every fs path built from a project/diagram name. */
-export const SEGMENT_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
+export const SEGMENT_RE = /^_?[a-z0-9][a-z0-9-]{0,79}$/;
+
+/**
+ * Diagram namespaces that are NOT a project: cross-project maps and ideation/planning for
+ * projects that don't exist yet. Always internal-only (never on the public view).
+ */
+export const NAMESPACES = {
+  portfolio: 'Portfolio — cross-project maps',
+  ideas: 'Ideas & planning — future projects'
+};
 
 /** atlas is dark-only: D2 "Dark Mauve". A source can override via `vars: { d2-config: { theme-id } }`. */
 const DEFAULT_THEME = '200';
@@ -31,14 +48,142 @@ const D2_BIN = process.env.ATLAS_D2_BIN ?? 'd2';
 
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
-/** Project slugs known to the synced snapshot — a diagram must belong to a real project. */
-export function knownProjects() {
+/** name → { forgejo, github } from the synced snapshot (data/projects.json). */
+export function projectRepos() {
   try {
     const projects = JSON.parse(readFileSync(join(ROOT, 'data', 'projects.json'), 'utf8'));
-    return new Set(projects.map((p) => p.name));
+    return new Map(projects.map((p) => [p.name, p.repo]));
   } catch {
-    return new Set();
+    return new Map();
   }
+}
+
+/** name → visibility ('public' | 'internal') from the synced snapshot. */
+export function projectVisibility() {
+  try {
+    const projects = JSON.parse(readFileSync(join(ROOT, 'data', 'projects.json'), 'utf8'));
+    // A fork of someone else's PUBLIC upstream (GitHub remote not under the portfolio owner,
+    // e.g. chicory → chicory-dart/chicory) is public knowledge even though atlas keeps the fork
+    // itself internal: it may be named, and linked via github:, on public diagrams.
+    return new Map(
+      projects.map((p) => [
+        p.name,
+        p.visibility === 'public'
+          ? 'public'
+          : p.repo?.github && !p.repo.github.startsWith(`https://github.com/${OWNER}/`)
+            ? 'upstream'
+            : p.visibility
+      ])
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+/** The portfolio owner's GitHub account — anything else is a third-party upstream. */
+const OWNER = process.env.ATLAS_GITHUB_OWNER ?? 'j4qfrost';
+
+// Internal project names that are also ordinary words — too noisy to treat as a leak.
+const GENERIC_NAMES = new Set(['notes']);
+
+/**
+ * Public-view leak guard (mirrors scrubForPublic in src/lib/views.ts): a diagram owned by a
+ * PUBLIC project renders on the public site, so it may not link to or name an internal project.
+ * Comment lines (`# …`) don't render and are ignored. Returns error strings (empty = clean).
+ */
+export function publicLeaks(owner, source, vis = projectVisibility()) {
+  if (vis.get(owner) !== 'public') return [];
+  const internal = [...vis]
+    .filter(([n, v]) => v === 'internal' && !GENERIC_NAMES.has(n))
+    .map(([n]) => n);
+  const errors = [];
+  source.split('\n').forEach((raw, i) => {
+    const line = raw.replace(/^\s*#.*$/, '');
+    for (const m of line.matchAll(
+      /\blink\s*:\s*["']?(forgejo|github|repo|project):(_?[a-z0-9][a-z0-9-]*)/g
+    )) {
+      const v = vis.get(m[2]);
+      // upstream forks: only their public GitHub link is OK (Forgejo / atlas page are private)
+      if (v !== 'public' && !(v === 'upstream' && (m[1] === 'github' || m[1] === 'repo'))) {
+        errors.push(`line ${i + 1}: public diagram links to internal project "${m[2]}" (${m[1]}:)`);
+      }
+    }
+    for (const n of internal) {
+      const re = new RegExp(`(^|[^a-z0-9_-])${n.replace(/[-]/g, '\\-')}($|[^a-z0-9_-])`, 'i');
+      if (re.test(line.replace(/\blink\s*:[^}\n]*/g, ''))) {
+        errors.push(
+          `line ${i + 1}: public diagram names internal project "${n}" (shown on the public site)`
+        );
+      }
+    }
+  });
+  return [...new Set(errors)];
+}
+
+/** Project slugs known to the synced snapshot — a diagram must belong to a real project. */
+export function knownProjects() {
+  return new Set(projectRepos().keys());
+}
+
+/** A diagram's folder is valid when it is a known project or a namespace. */
+export const isValidOwner = (owner) => owner in NAMESPACES || knownProjects().has(owner);
+
+const LINK_RE = /(\blink\s*:\s*)(["']?)(forgejo|github|repo|project):(_?[a-z0-9][a-z0-9-]*)\2/g;
+
+/**
+ * Expand repo link shorthands on D2 nodes before rendering:
+ *   link: forgejo:<project>   → the project's Forgejo repo
+ *   link: github:<project>    → its GitHub repo (error if it has no github.com remote)
+ *   link: repo:<project>      → GitHub when present, else Forgejo
+ *   link: project:<project>   → its atlas page (/project/<project>)
+ * Returns the rewritten source, the projects referenced, and any resolution errors
+ * (unknown project / no GitHub remote) so a bad link fails the render instead of shipping dead.
+ */
+export function resolveLinks(source, repos = projectRepos(), { publicOwner = false } = {}) {
+  const errors = [];
+  const projects = new Set();
+  const out = source.replace(LINK_RE, (whole, pre, _q, kind, name, offset) => {
+    const repo = repos.get(name);
+    const line = source.slice(0, offset).split('\n').length;
+    if (!repo) {
+      errors.push(`line ${line}: link ${kind}:${name} — unknown project "${name}"`);
+      return whole;
+    }
+    projects.add(name);
+    let url;
+    // Public diagrams: the Forgejo instance is private (tailnet), so repo: falls back to the
+    // atlas project page and forgejo: is refused — never a link a visitor can't open.
+    if (kind === 'forgejo' && publicOwner) {
+      errors.push(
+        `line ${line}: forgejo:${name} — Forgejo is private; public diagrams use repo: / github: / project:`
+      );
+      return whole;
+    }
+    if (kind === 'forgejo') url = repo.forgejo;
+    else if (kind === 'github') url = repo.github;
+    else if (kind === 'repo')
+      url = repo.github ?? (publicOwner ? `/project/${name}` : repo.forgejo);
+    else url = `/project/${name}`;
+    if (!url) {
+      errors.push(
+        `line ${line}: link github:${name} — ${name} has no GitHub remote (use forgejo: or repo:)`
+      );
+      return whole;
+    }
+    return `${pre}"${url}"`;
+  });
+  // Diagrams are inlined (clickable) in the viewer: only http(s), site-relative and #anchor
+  // links may survive — never javascript:/data: etc.
+  for (const m of out.matchAll(/\blink\s*:\s*(["']?)([^\s"'}]+)\1/g)) {
+    // unresolved shorthands were already reported above
+    if (!/^(https?:\/\/|\/|#|(forgejo|github|repo|project):)/i.test(m[2])) {
+      const line = out.slice(0, m.index).split('\n').length;
+      errors.push(
+        `line ${line}: link "${m[2]}" — only http(s)://, /path or #anchor links are allowed`
+      );
+    }
+  }
+  return { source: out, projects: [...projects].sort(), errors };
 }
 
 /**
@@ -168,11 +313,15 @@ export async function listSources() {
   return out;
 }
 
-// Serialize manifest read-modify-write: the watcher can fire for several files at once.
-let chain = Promise.resolve();
+// Serialize manifest read-modify-write. Under `pnpm dev` this module is loaded TWICE in one
+// process (vite.config's watcher plugin + the SSR'd editor endpoint), so the queue lives on
+// globalThis — a module-level one would let the two copies race on data/diagrams.json.
+const QUEUE = Symbol.for('atlas.diagrams.manifestQueue');
+globalThis[QUEUE] ??= { chain: Promise.resolve() };
 const serial = (fn) => {
-  const run = chain.then(fn, fn);
-  chain = run.catch(() => {});
+  const q = globalThis[QUEUE];
+  const run = q.chain.then(fn, fn);
+  q.chain = run.catch(() => {});
   return run;
 };
 
@@ -182,16 +331,38 @@ const serial = (fn) => {
  */
 export function renderSource(project, name) {
   return serial(async () => {
-    const source = await readFile(sourcePath(project, name), 'utf8');
-    if (!knownProjects().has(project)) {
+    let source;
+    try {
+      source = await readFile(sourcePath(project, name), 'utf8');
+    } catch {
+      // deleted between the watcher event and this render (e.g. editor Delete) — not an error
+      return { project, name, ok: false, error: 'source not found (deleted?)', missing: true };
+    }
+    if (!isValidOwner(project)) {
       return {
         project,
         name,
         ok: false,
-        error: `unknown project "${project}" (not in data/projects.json)`
+        error: `unknown project "${project}" (not in data/projects.json or a namespace: ${Object.keys(NAMESPACES).join(', ')})`
       };
     }
-    const res = await renderD2(source);
+    const sha = sha256(source);
+    const linked = renderInput(project, source);
+    const renderSha = sha256(linked.source);
+    // Already rendered from exactly this input (e.g. the editor rendered it, then the dev
+    // watcher saw the same write) — skip the duplicate d2 run.
+    const prev = (await readManifest()).find((e) => e.project === project && e.name === name);
+    if (
+      prev &&
+      prev.sourceSha === sha &&
+      prev.renderSha === renderSha &&
+      existsSync(svgPath(project, name))
+    ) {
+      return { ...prev, ok: true };
+    }
+    const problems = [...linked.errors, ...publicLeaks(project, source)];
+    if (problems.length) return { project, name, ok: false, error: problems.join('\n') };
+    const res = await renderD2(linked.source);
     if (!res.ok) return { project, name, ok: false, error: res.error };
     const out = svgPath(project, name);
     await mkdir(dirname(out), { recursive: true });
@@ -200,7 +371,9 @@ export function renderSource(project, name) {
       project,
       name,
       ...parseMeta(source, name),
-      sourceSha: sha256(source),
+      links: linked.projects,
+      sourceSha: sha,
+      renderSha,
       svgSha: sha256(res.svg)
     };
     const entries = (await readManifest()).filter(
@@ -209,6 +382,17 @@ export function renderSource(project, name) {
     entries.push(entry);
     await writeManifest(entries);
     return { ...entry, ok: true };
+  });
+}
+
+/**
+ * The source as d2 actually renders it (link shorthands expanded against the current snapshot).
+ * Hashing THIS — not just the raw .d2 — makes a re-synced repo URL (e.g. a Forgejo host move)
+ * mark every affected diagram stale, instead of silently shipping SVGs with the old links.
+ */
+export function renderInput(project, source) {
+  return resolveLinks(source, projectRepos(), {
+    publicOwner: projectVisibility().get(project) === 'public'
   });
 }
 
@@ -221,14 +405,22 @@ export function removeSource(project, name) {
   });
 }
 
-/** Sources whose sha256 doesn't match the manifest (or that have no entry / no SVG). */
+/** Sources whose raw or link-expanded sha256 doesn't match the manifest (or no entry / SVG). */
 export async function staleSources() {
   const byId = new Map((await readManifest()).map((e) => [`${e.project}/${e.name}`, e]));
   const stale = [];
   for (const s of await listSources()) {
     const e = byId.get(`${s.project}/${s.name}`);
-    const sha = sha256(await readFile(s.path, 'utf8'));
-    if (!e || e.sourceSha !== sha || !existsSync(svgPath(s.project, s.name))) stale.push(s);
+    const src = await readFile(s.path, 'utf8');
+    const renderSha = sha256(renderInput(s.project, src).source);
+    if (
+      !e ||
+      e.sourceSha !== sha256(src) ||
+      e.renderSha !== renderSha ||
+      !existsSync(svgPath(s.project, s.name))
+    ) {
+      stale.push(s);
+    }
   }
   return stale;
 }
@@ -243,7 +435,36 @@ export async function orphanEntries() {
 //   pnpm diagrams           render stale sources, prune orphans
 //   pnpm diagrams --all     re-render everything
 //   pnpm diagrams --check   exit 1 if anything is stale/orphaned (no d2 needed)
+/** Check sources without writing anything (safe to run concurrently): links + d2 compile. */
+async function validate(files) {
+  let bad = 0;
+  for (const f of files) {
+    const abs = resolve(f);
+    const id = parseSourcePath(abs);
+    const errs = [];
+    if (!id) errs.push('path must be diagrams/<project|ideas|portfolio>/<kebab-name>.d2');
+    else if (!isValidOwner(id.project)) errs.push(`unknown project "${id.project}"`);
+    const src = await readFile(abs, 'utf8');
+    const linked = resolveLinks(src, projectRepos(), {
+      publicOwner: Boolean(id) && projectVisibility().get(id.project) === 'public'
+    });
+    errs.push(...linked.errors);
+    if (id) errs.push(...publicLeaks(id.project, src));
+    if (!linked.errors.length) {
+      const r = await renderD2(linked.source);
+      if (!r.ok) errs.push(r.error);
+    }
+    if (errs.length) {
+      bad++;
+      console.error(`FAIL ${f}\n  ${errs.join('\n').replaceAll('\n', '\n  ')}`);
+    } else console.log(`ok   ${f}  (links: ${linked.projects.join(', ') || 'none'})`);
+  }
+  if (bad) process.exit(1);
+}
+
 async function main(argv) {
+  const vi = argv.indexOf('--validate');
+  if (vi !== -1) return validate(argv.slice(vi + 1));
   const check = argv.includes('--check');
   const all = argv.includes('--all');
   const stale = all ? await listSources() : await staleSources();

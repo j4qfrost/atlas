@@ -54,7 +54,49 @@ export function projectForRoot(root, projects, projectsDir = PROJECTS_DIR) {
 }
 
 /** Tailnet Forgejo web base (per INFRASTRUCTURE.md). */
-export const FORGEJO_WEB_BASE = 'https://snowman.example.ts.net:8443/j4qfrost';
+/**
+ * Normalize a git remote URL to its GitHub web URL, or null when it isn't a github.com remote.
+ * Handles scp-style (git@github.com:o/r.git), ssh:// and https:// forms.
+ * @param {string} url
+ * @returns {string | null}
+ */
+export function githubUrlFromRemote(url) {
+  const m = url
+    .trim()
+    .match(
+      /^(?:git@github\.com:|(?:ssh:\/\/git@|https?:\/\/(?:[^@/]+@)?)github\.com[:/])([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/
+    );
+  return m ? `https://github.com/${m[1]}/${m[2]}` : null;
+}
+
+/**
+ * First github.com remote in a .git/config body (prefers a remote named "github", then
+ * "origin", then any), as a web URL — or null.
+ * @param {string} gitConfig
+ * @returns {string | null}
+ */
+export function githubFromGitConfig(gitConfig) {
+  /** @type {Record<string, string>} */
+  const remotes = {};
+  let current = null;
+  for (const line of gitConfig.split('\n')) {
+    const sec = line.match(/^\s*\[remote "([^"]+)"\]/);
+    if (sec) current = sec[1];
+    else if (/^\s*\[/.test(line)) current = null;
+    else if (current) {
+      const u = line.match(/^\s*url\s*=\s*(.+)$/);
+      if (u) remotes[current] = u[1];
+    }
+  }
+  const order = ['github', 'origin', ...Object.keys(remotes)];
+  for (const name of order) {
+    const url = remotes[name] && githubUrlFromRemote(remotes[name]);
+    if (url) return url;
+  }
+  return null;
+}
+
+export const FORGEJO_WEB_BASE = 'https://git.legionofweird.dev/j4qfrost';
 
 const TOP_NEIGHBORS = 8;
 
@@ -88,9 +130,10 @@ export function computeVisibility(raw, yml) {
  * @param {Record<string, YmlTag>} sources.yml  parsed projects-tags.yml
  * @param {Record<string, Neighbor[]>} sources.neighbors  .project-index/neighbors.json
  * @param {Group[]} sources.groups              .project-index/groups.json
+ * @param {Record<string, string>} [sources.github]  name → GitHub web URL (from each checkout's git remotes)
  * @returns {ProjectRecord[]} sorted by name
  */
-export function mergeProjects({ raw, yml, neighbors, groups }) {
+export function mergeProjects({ raw, yml, neighbors, groups, github = {} }) {
   // name -> { label, cohesion } from the k-means groups
   /** @type {Record<string, { label: string; cohesion: number }>} */
   const groupOf = {};
@@ -127,9 +170,9 @@ export function mergeProjects({ raw, yml, neighbors, groups }) {
         group: groupOf[p.name] ?? null,
         repo: {
           forgejo: `${FORGEJO_WEB_BASE}/${p.name}`,
-          // GitHub presence varies and is refined later by the live Forgejo integration;
-          // left null in the static snapshot to avoid dead links.
-          github: null
+          // From the project's own git remotes at sync time (githubUrlFromRemote); null when the
+          // checkout has no github.com remote, so no dead links.
+          github: github[p.name] ?? null
         }
       };
       return record;

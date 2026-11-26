@@ -88,6 +88,15 @@
       {/if}
     {/if}
 
+    {#if data.appearsIn.length}
+      <h3>Appears in</h3>
+      <div class="chips">
+        {#each data.appearsIn as d (`${d.project}/${d.name}`)}
+          <a class="tag" href="/diagrams/{d.project}/{d.name}">{d.title} <span class="muted">· {d.project}</span></a>
+        {/each}
+      </div>
+    {/if}
+
     <h3>Links</h3>
     <div class="chips">
       <a class="btn" href={p.repo.forgejo} target="_blank" rel="noreferrer">Forgejo repo ↗</a>

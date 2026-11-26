@@ -6,6 +6,16 @@ export const SRC_DIR: string;
 export const OUT_DIR: string;
 export const MANIFEST: string;
 export const SEGMENT_RE: RegExp;
+export const NAMESPACES: Record<string, string>;
+export function isValidOwner(owner: string): boolean;
+export function projectVisibility(): Map<string, string>;
+export function publicLeaks(owner: string, source: string, vis?: Map<string, string>): string[];
+export function projectRepos(): Map<string, { forgejo: string; github: string | null }>;
+export function resolveLinks(
+  source: string,
+  repos?: Map<string, { forgejo: string; github: string | null }>,
+  opts?: { publicOwner?: boolean }
+): { source: string; projects: string[]; errors: string[] };
 
 export interface DiagramId {
   project: string;
@@ -14,7 +24,7 @@ export interface DiagramId {
 export type RenderResult = { ok: true; svg: string } | { ok: false; error: string };
 export type SourceResult =
   | (DiagramMeta & { ok: true })
-  | (DiagramId & { ok: false; error: string });
+  | (DiagramId & { ok: false; error: string; missing?: boolean });
 
 export function sha256(s: string): string;
 export function knownProjects(): Set<string>;
@@ -23,6 +33,10 @@ export function sourcePath(project: string, name: string): string;
 export function svgPath(project: string, name: string): string;
 export function parseMeta(source: string, name: string): { title: string; caption: string };
 export function renderD2(source: string, opts?: { timeoutMs?: number }): Promise<RenderResult>;
+export function renderInput(
+  project: string,
+  source: string
+): { source: string; projects: string[]; errors: string[] };
 export function readManifest(): Promise<DiagramMeta[]>;
 export function listSources(): Promise<(DiagramId & { path: string })[]>;
 export function renderSource(project: string, name: string): Promise<SourceResult>;

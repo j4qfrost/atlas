@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import Diagram from '$lib/components/Diagram.svelte';
   import { onDiagramUpdate } from '$lib/diagramHmr';
 
@@ -24,7 +25,11 @@
         body: JSON.stringify({ source })
       });
       if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-      status = 'rendering'; // the dev watcher picks it up → HMR event below
+      // Rendered synchronously server-side (works on any editing instance, HMR or not).
+      const r = (await res.json()) as
+        | { ok: true; v: string; title: string; caption: string }
+        | { ok: false; error: string };
+      onResult(r.ok ? { ok: true, v: r.v, title: r.title, caption: r.caption } : r);
     } catch (e) {
       status = 'error';
       detail = String(e);
@@ -52,25 +57,47 @@
     }
   }
 
+  let preview: ReturnType<typeof Diagram> | undefined = $state();
+
+  function onResult(
+    u: { ok: true; v?: string; title?: string; caption?: string } | { ok: false; error?: string }
+  ) {
+    if (u.ok) {
+      v = u.v ?? v;
+      status = 'ok';
+      detail = `rendered in ${Math.round(performance.now() - savedAt)}ms`;
+      if (u.v) preview?.update({ v: u.v, title: u.title, caption: u.caption });
+    } else {
+      status = 'error';
+      detail = u.error ?? 'render failed';
+    }
+  }
+
+  // Other tabs / your own $EDITOR saving the file (dev only).
   $effect(() =>
     onDiagramUpdate(data.project, data.name, (u) => {
-      if (u.ok) {
-        v = u.v ?? v;
-        status = 'ok';
-        detail = `rendered in ${Math.round(performance.now() - savedAt)}ms`;
-      } else {
-        status = 'error';
-        detail = u.error ?? 'render failed';
-      }
+      if (u.removed) return;
+      onResult(u.ok ? { ok: true, v: u.v, title: u.title, caption: u.caption } : { ok: false, error: u.error });
     })
   );
+
+  async function remove() {
+    if (!confirm(`Delete ${data.project}/${data.name}? This removes the .d2 source and its render.`)) return;
+    const res = await fetch(`/diagrams/${data.project}/${data.name}/source`, { method: 'DELETE' });
+    if (res.ok) goto(data.namespace ? '/diagrams' : `/project/${data.project}`);
+    else {
+      status = 'error';
+      detail = `delete failed: ${res.status}`;
+    }
+  }
 
   const hmr = import.meta.hot !== undefined;
 </script>
 
 <svelte:head><title>atlas — edit {data.project}/{data.name}</title></svelte:head>
 
-<a class="back" href="/project/{data.project}">← {data.project}</a>
+<a class="back" href={data.namespace ? '/diagrams' : `/project/${data.project}`}>← {data.namespace ? 'diagrams' : data.project}</a>
+{#if v}· <a class="back" href="/diagrams/{data.project}/{data.name}">view</a>{/if}
 
 <header>
   <h1>{data.project}/<span>{data.name}</span>.d2</h1>
@@ -83,9 +110,10 @@
     {:else}✗ error{/if}
   </span>
   <button class="btn" type="button" onclick={save}>Save ⌘S</button>
+  {#if !data.isNew}<button class="btn danger" type="button" onclick={remove}>Delete</button>{/if}
 </header>
 {#if !hmr}
-  <p class="warn">No HMR connection — previews update only on reload.</p>
+  <p class="hint">Editing on a running instance — saves render server-side.</p>
 {/if}
 
 <div class="split">
@@ -100,6 +128,7 @@
   <div class="preview">
     {#if v}
       <Diagram
+        bind:this={preview}
         project={data.project}
         name={data.name}
         title={data.meta?.title ?? data.name}
@@ -112,7 +141,8 @@
     {#if status === 'error'}<pre class="err">{detail}</pre>{/if}
     <p class="hint">
       Autosaves 400ms after you stop typing → <code>diagrams/{data.project}/{data.name}.d2</code> →
-      d2 → hot-swapped here. Editing the file in your own editor works too. Metadata comes from leading
+      d2 → swapped in here. Link nodes to repos with <code>link: repo:&lt;project&gt;</code>
+      (also <code>forgejo:</code>, <code>github:</code>, <code>project:</code>). Editing the file in your own editor works too. Metadata comes from leading
       <code># title:</code> / <code># caption:</code> comments. Commit
       <code>diagrams/</code> + <code>data/diagrams*</code>.
     </p>
@@ -155,8 +185,12 @@
   .s-rendering {
     color: var(--warn);
   }
-  header .btn {
+  header .btn:first-of-type {
     margin-left: auto;
+  }
+  .danger {
+    color: var(--bad);
+    border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
   }
   .split {
     display: grid;

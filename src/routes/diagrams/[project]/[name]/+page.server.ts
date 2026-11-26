@@ -1,0 +1,34 @@
+import { currentView, findProject } from '$lib/server/data';
+import {
+  NAMESPACES,
+  diagramsFor,
+  editorEnabled,
+  findDiagram,
+  isNamespace,
+  readDiagramSvg
+} from '$lib/server/diagrams';
+import { error } from '@sveltejs/kit';
+
+// The interactive viewer: the SVG is inlined so node links (Forgejo / GitHub / atlas pages) are
+// clickable, with zoom. View-gated like every diagram surface.
+export const load = async ({ params }) => {
+  const meta = await findDiagram(params.project, params.name);
+  if (!meta) throw error(404, 'Not found');
+  const owner = findProject(params.project);
+  return {
+    meta,
+    svg: await readDiagramSvg(params.project, params.name),
+    ownerLabel: isNamespace(params.project)
+      ? NAMESPACES[params.project as keyof typeof NAMESPACES]
+      : params.project,
+    // Forgejo is private (tailnet): only the internal view gets that link.
+    ownerRepo: owner
+      ? {
+          forgejo: currentView() === 'internal' ? owner.repo.forgejo : null,
+          github: owner.repo.github
+        }
+      : null,
+    siblings: (await diagramsFor(params.project)).filter((d) => d.name !== params.name),
+    editable: editorEnabled()
+  };
+};
