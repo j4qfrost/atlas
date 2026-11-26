@@ -1,13 +1,13 @@
 // PDF proxy — streams a tsuzuki-served resume PDF through atlas. Internal-only;
 // the adapter validates the filename, so only "<variant>-resume.pdf" names resolve.
 
-import { requireInternal } from '$lib/server/data';
+import { requireOwner } from '$lib/server/data';
 import { resumePdf } from '$lib/server/integrations/tsuzuki';
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params }) => {
-  requireInternal();
+  requireOwner();
   const result = await resumePdf(params.pdf);
   if (!result.ok) throw error(404, 'resume not available');
 

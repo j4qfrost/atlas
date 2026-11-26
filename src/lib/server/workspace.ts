@@ -1,5 +1,5 @@
 // Server-only: the workspace notes area — a place for operational notes to live, plus the
-// GoDaddy → Cloudflare migration tracker. INTERNAL-ONLY (the routes call requireInternal()); this
+// GoDaddy → Cloudflare migration tracker. INTERNAL-ONLY (the routes call requireOwner()); this
 // module is the only write surface in atlas, so it never runs on the public deploy.
 //
 // Notes are flat markdown files under ATLAS_WORKSPACE_DIR. The migration tracker reads the

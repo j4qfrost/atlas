@@ -1,9 +1,10 @@
 import { autolinkSvg } from '$lib/diagramAutolink';
-import { currentView, findProject, loadProjects } from '$lib/server/data';
+import { repoSlug } from '$lib/server/access';
+import { currentAccess, findProject, loadProjects } from '$lib/server/data';
 import {
   NAMESPACES,
   diagramsFor,
-  editorEnabled,
+  canEdit,
   findDiagram,
   isNamespace,
   readDiagramSvg
@@ -28,14 +29,17 @@ export const load = async ({ params }) => {
     ownerLabel: isNamespace(params.project)
       ? NAMESPACES[params.project as keyof typeof NAMESPACES]
       : params.project,
-    // Forgejo is private (tailnet): only the internal view gets that link.
+    // The Forgejo link only for viewers Forgejo itself grants (the rest would hit a 404 there).
     ownerRepo: owner
       ? {
-          forgejo: currentView() === 'internal' ? owner.repo.forgejo : null,
+          forgejo:
+            currentAccess().repo(repoSlug(owner.repo.forgejo)) !== 'none'
+              ? owner.repo.forgejo
+              : null,
           github: owner.repo.github
         }
       : null,
     siblings: (await diagramsFor(params.project)).filter((d) => d.name !== params.name),
-    editable: editorEnabled()
+    editable: canEdit(params.project)
   };
 };

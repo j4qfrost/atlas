@@ -1,5 +1,5 @@
 import { findProject, loadProjects } from '$lib/server/data';
-import { diagramsFor, diagramsLinking, editorEnabled } from '$lib/server/diagrams';
+import { canEdit, diagramsFor, diagramsLinking } from '$lib/server/diagrams';
 import { resolveNeighbors } from '$lib/views';
 import { error } from '@sveltejs/kit';
 import type { ProjectRecord } from '$lib/types';
@@ -22,6 +22,7 @@ export const load = async ({ params }) => {
     diagrams: await diagramsFor(project.name),
     // portfolio maps / other projects' diagrams whose nodes link to this project
     appearsIn: await diagramsLinking(project.name),
-    diagramsEditable: editorEnabled()
+    // Forgejo write access on this project's repo (and an instance that can save)
+    diagramsEditable: canEdit(project.name)
   };
 };

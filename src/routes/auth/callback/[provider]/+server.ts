@@ -5,12 +5,14 @@ import {
   authEnabled,
   authSecret,
   completeLogin,
-  isAllowed,
   isProviderId,
   safeReturnTo,
+  type Tokens,
   type User
 } from '$lib/server/oauth';
 import { seal, unseal } from '$lib/server/session';
+import { dropCachedAccess } from '$lib/server/access';
+import { userKey, writeTokens } from '$lib/server/viewer';
 import { error, redirect } from '@sveltejs/kit';
 import { timingSafeEqual } from 'node:crypto';
 
@@ -18,7 +20,7 @@ type State = { state: string; verifier: string; provider: string; returnTo: stri
 
 const fail = (reason: string) => redirect(302, `/login?error=${encodeURIComponent(reason)}`);
 
-/** Provider redirect target: verify state, exchange the code, set the session, enforce allowlist. */
+/** Provider redirect target: verify state, exchange the code, set the session (+ Forgejo token). */
 export const GET = async ({ params, url, cookies }) => {
   if (!authEnabled() || !isProviderId(params.provider)) throw error(404, 'Not found');
   const secret = authSecret() as string;
@@ -38,24 +40,25 @@ export const GET = async ({ params, url, cookies }) => {
   if (!code) throw fail('denied');
 
   let user: User;
+  let tokens: Tokens;
   try {
-    user = await completeLogin(params.provider, url.origin, code, st.verifier);
+    ({ user, tokens } = await completeLogin(params.provider, url.origin, code, st.verifier));
   } catch (e) {
     console.error(`[auth] ${params.provider} sign-in failed:`, e instanceof Error ? e.message : e);
     throw fail('provider');
   }
   if (!user.id && !user.login) throw fail('provider');
 
-  // Accounts not on the allowlist are not given a session at all — they just see the public site.
-  if (!isAllowed(user)) {
-    console.warn(`[auth] ${user.provider}:${user.login} (${user.id}) is not on the allowlist`);
-    throw fail('not-allowed');
-  }
+  // Every account gets a session. What it can see is decided per request from Forgejo (or the
+  // ATLAS_AUTH_ALLOW break-glass list); an account with no grants just sees the public portfolio.
+  const secure = url.protocol === 'https:';
+  if (user.provider === 'forgejo') writeTokens(cookies, secret, tokens, secure);
+  dropCachedAccess(userKey(user)); // a fresh sign-in re-reads grants immediately
   cookies.set(SESSION_COOKIE, seal(secret, 'session', user, SESSION_TTL), {
     path: '/',
     httpOnly: true,
     sameSite: 'lax',
-    secure: url.protocol === 'https:',
+    secure,
     maxAge: SESSION_TTL
   });
   throw redirect(302, safeReturnTo(st.returnTo));

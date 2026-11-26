@@ -31,6 +31,17 @@ export const SRC_DIR = join(ROOT, 'diagrams');
 export const OUT_DIR = join(ROOT, 'data', 'diagrams');
 export const MANIFEST = join(ROOT, 'data', 'diagrams.json');
 
+// The server can re-point the pipeline per request: each studio editor works in their own git
+// worktree (src/lib/server/studioRoot.ts), so a save renders into THAT checkout. The SvelteKit
+// side registers a resolver on globalThis (this module may be loaded twice under `pnpm dev`, so a
+// module-level AsyncLocalStorage would not be shared). CLI / tests / vite plugin: always ROOT.
+const ROOT_HOOK = Symbol.for('atlas.diagrams.root');
+/** The checkout this call reads/writes — the request's studio worktree, else ROOT. */
+export const root = () => globalThis[ROOT_HOOK]?.() ?? ROOT;
+const srcDir = () => join(root(), 'diagrams');
+const outDir = () => join(root(), 'data', 'diagrams');
+const manifestFile = () => join(root(), 'data', 'diagrams.json');
+
 /** Single safe path segment — guards every fs path built from a project/diagram name. */
 export const SEGMENT_RE = /^_?[a-z0-9][a-z0-9-]{0,79}$/;
 
@@ -52,7 +63,7 @@ export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 /** name → { forgejo, github } from the synced snapshot (data/projects.json). */
 export function projectRepos() {
   try {
-    const projects = JSON.parse(readFileSync(join(ROOT, 'data', 'projects.json'), 'utf8'));
+    const projects = JSON.parse(readFileSync(join(root(), 'data', 'projects.json'), 'utf8'));
     return new Map(projects.map((p) => [p.name, p.repo]));
   } catch {
     return new Map();
@@ -62,7 +73,7 @@ export function projectRepos() {
 /** name → visibility ('public' | 'internal') from the synced snapshot. */
 export function projectVisibility() {
   try {
-    const projects = JSON.parse(readFileSync(join(ROOT, 'data', 'projects.json'), 'utf8'));
+    const projects = JSON.parse(readFileSync(join(root(), 'data', 'projects.json'), 'utf8'));
     // A fork of someone else's PUBLIC upstream (GitHub remote not under the portfolio owner,
     // e.g. chicory → chicory-dart/chicory) is public knowledge even though atlas keeps the fork
     // itself internal: it may be named, and linked via github:, on public diagrams.
@@ -193,7 +204,7 @@ export function resolveLinks(source, repos = projectRepos(), { publicOwner = fal
  * diagram source (wrong depth, bad segment, not .d2).
  */
 export function parseSourcePath(abs) {
-  const rel = relative(SRC_DIR, abs);
+  const rel = relative(srcDir(), abs);
   if (rel.startsWith('..')) return null;
   const parts = rel.split(sep);
   if (parts.length !== 2 || !parts[1].endsWith('.d2')) return null;
@@ -205,12 +216,12 @@ export function parseSourcePath(abs) {
 
 export function sourcePath(project, name) {
   if (!SEGMENT_RE.test(project) || !SEGMENT_RE.test(name)) throw new Error('invalid diagram id');
-  return join(SRC_DIR, project, `${name}.d2`);
+  return join(srcDir(), project, `${name}.d2`);
 }
 
 export function svgPath(project, name) {
   if (!SEGMENT_RE.test(project) || !SEGMENT_RE.test(name)) throw new Error('invalid diagram id');
-  return join(OUT_DIR, project, `${name}.svg`);
+  return join(outDir(), project, `${name}.svg`);
 }
 
 /**
@@ -319,7 +330,7 @@ const UNTANGLE_FROM = 2;
 
 export async function readManifest() {
   try {
-    return JSON.parse(await readFile(MANIFEST, 'utf8'));
+    return JSON.parse(await readFile(manifestFile(), 'utf8'));
   } catch {
     return [];
   }
@@ -327,23 +338,24 @@ export async function readManifest() {
 
 async function writeManifest(entries) {
   entries.sort((a, b) => a.project.localeCompare(b.project) || a.name.localeCompare(b.name));
-  await mkdir(dirname(MANIFEST), { recursive: true });
-  await writeFile(MANIFEST, `${JSON.stringify(entries, null, 2)}\n`);
+  await mkdir(dirname(manifestFile()), { recursive: true });
+  await writeFile(manifestFile(), `${JSON.stringify(entries, null, 2)}\n`);
 }
 
 /** Every well-formed source under diagrams/, as {project, name, path}. */
 export async function listSources() {
   const out = [];
+  const SRC = srcDir();
   let projects = [];
   try {
-    projects = await readdir(SRC_DIR, { withFileTypes: true });
+    projects = await readdir(SRC, { withFileTypes: true });
   } catch {
     return out;
   }
   for (const d of projects) {
     if (!d.isDirectory()) continue;
-    for (const f of await readdir(join(SRC_DIR, d.name))) {
-      const abs = join(SRC_DIR, d.name, f);
+    for (const f of await readdir(join(SRC, d.name))) {
+      const abs = join(SRC, d.name, f);
       const id = parseSourcePath(abs);
       if (id) out.push({ ...id, path: abs });
     }

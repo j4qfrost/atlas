@@ -25,7 +25,7 @@ import {
   emptyStats,
   record
 } from '../explainPolicy';
-import { currentView } from './data';
+import { currentView, readableNames } from './data';
 import { findDiagram, readVisibleSource } from './diagrams';
 
 const DIR = process.env.ATLAS_EXPLAIN_DIR ?? join(ROOT, '.explain-cache');
@@ -160,23 +160,31 @@ function version(x: Explanation): Version {
 }
 
 /**
- * Public-view scrub: an explanation of a public diagram may still quote docs that name internal
- * projects. Drop citations from non-public repos, and withhold the explanation entirely if its
- * text names an internal project (same rule as the diagram leak gate).
+ * Per-viewer scrub: an explanation may quote docs that name projects this viewer can't read.
+ * Drop citations from repos outside `readable`, and withhold the explanation entirely if its
+ * text names a hidden project (same rule as the diagram leak gate). `'all'` = sees everything.
+ * Without a set, falls back to the public portfolio.
  */
-export function scrubForView(x: Explanation, view: 'public' | 'internal'): Explanation | null {
-  if (view === 'internal') return x;
+export function scrubForView(
+  x: Explanation,
+  readable: 'all' | ReadonlySet<string> | 'public' | 'internal'
+): Explanation | null {
+  if (readable === 'all' || readable === 'internal') return x;
   const vis = projectVisibility();
-  const internal = [...vis].filter(([n, v]) => v === 'internal' && n !== 'notes').map(([n]) => n);
+  const can =
+    readable === 'public'
+      ? new Set([...vis].filter(([, v]) => v === 'public').map(([n]) => n))
+      : readable;
+  const hidden = [...vis].filter(([n]) => !can.has(n) && n !== 'notes').map(([n]) => n);
   const text = [x.summary, ...x.details].join(' ');
   if (
-    internal.some((n) =>
+    hidden.some((n) =>
       new RegExp(`(^|[^a-z0-9_-])${n.replace(/-/g, '\\-')}($|[^a-z0-9_-])`, 'i').test(text)
     )
   ) {
     return null;
   }
-  return { ...x, citations: x.citations.filter((c) => vis.get(c.repo) === 'public') };
+  return { ...x, citations: x.citations.filter((c) => can.has(c.repo)) };
 }
 
 // ── generation (deduped per node) ────────────────────────────────────────────────────────────
@@ -348,7 +356,7 @@ export async function explain(
     }
     const shown = scrubForView(
       decision.action === 'revert' && e.previousExplanation ? e.previousExplanation : e.explanation,
-      view
+      view === 'internal' ? 'all' : readableNames()
     );
     if (shown) return { status: 'ready', explanation: shown, stale, label };
     return { status: 'unavailable', label, reason: 'not available in the public view' };

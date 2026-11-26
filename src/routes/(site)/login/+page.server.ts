@@ -6,13 +6,15 @@ const MESSAGES: Record<string, string> = {
   denied: 'Sign-in was cancelled.',
   provider: 'The provider returned an error. Try again in a moment.',
   'not-allowed':
-    "Signed in, but that account isn't on this site's allowlist — you can still browse the public portfolio."
+    'Signed in, but that account has no access here — you can still browse the public portfolio.'
 };
 
 export const load = async ({ url, locals }) => {
   if (!authEnabled()) throw error(404, 'Not found');
   const to = safeReturnTo(url.searchParams.get('to'));
-  if (locals.view === 'internal') throw redirect(302, to);
+  // already signed in with live grants → nothing to do here
+  if (locals.user && (locals.view === 'internal' || locals.access.beyondPublic))
+    throw redirect(302, to);
   const err = url.searchParams.get('error');
   return { providers: enabledProviders(), to, message: err ? (MESSAGES[err] ?? null) : null };
 };

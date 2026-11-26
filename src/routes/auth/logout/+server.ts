@@ -1,9 +1,10 @@
-import { SESSION_COOKIE } from '$lib/server/oauth';
+import { signOut } from '$lib/server/viewer';
 import { redirect } from '@sveltejs/kit';
 
 // POST only (a form button) — SvelteKit's CSRF origin check covers form posts, so another site
-// can't sign you out. No provider-side logout: atlas never keeps the provider token.
+// can't sign you out. Drops the session and the encrypted Forgejo token; the OAuth grant itself
+// stays on Forgejo (revoke it under Settings → Applications to cut atlas off entirely).
 export const POST = async ({ cookies }) => {
-  cookies.delete(SESSION_COOKIE, { path: '/' });
+  signOut(cookies);
   throw redirect(303, '/');
 };

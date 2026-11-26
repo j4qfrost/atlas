@@ -2,17 +2,19 @@
 //
 // 1. Optional HTTP Basic Auth (ATLAS_BASIC_PASSWORD) — a shared password in front of everything
 //    except the public share cards. Unchanged.
-// 2. OAuth mode (ATLAS_AUTH_SECRET set): ONE instance serves both audiences. The view is decided
-//    per request — signed in with an allowlisted Forgejo/GitHub/Discord account → 'internal'
-//    (every project, workspace, studio); anyone else → 'public'. The allowlist is re-checked on
-//    every request, so removing someone takes effect immediately. Without a secret the instance
-//    keeps the old per-process ATLAS_VIEW behavior.
+// 2. OAuth mode (ATLAS_AUTH_SECRET set): ONE instance serves every audience. The viewer is
+//    resolved per request (viewer.ts): anonymous → the public portfolio; a Forgejo account →
+//    whatever Forgejo grants it (owned / collaborator / org-team repos, re-checked every
+//    ATLAS_ACCESS_TTL seconds); an ATLAS_AUTH_ALLOW account → site admin. Without a secret the
+//    instance keeps the old per-process ATLAS_VIEW behavior.
 
 import { checkBasicAuth } from '$lib/server/auth';
 import { currentView } from '$lib/server/data';
-import { SESSION_COOKIE, authEnabled, authSecret, isAllowed, type User } from '$lib/server/oauth';
+import { Access } from '$lib/server/access';
+import { authEnabled } from '$lib/server/oauth';
 import { requestContext } from '$lib/server/requestView';
-import { unseal } from '$lib/server/session';
+import { studioCheckoutFor } from '$lib/server/studioRoot';
+import { resolveViewer, userKey } from '$lib/server/viewer';
 import type { Handle } from '@sveltejs/kit';
 
 // Realm is sent verbatim in the WWW-Authenticate header, which must be Latin-1 — keep it ASCII.
@@ -40,21 +42,28 @@ export const handle: Handle = async ({ event, resolve }) => {
   }
 
   if (!authEnabled()) {
+    const view = currentView();
     event.locals.user = null;
-    event.locals.view = currentView();
-    return resolve(event);
+    event.locals.view = view;
+    event.locals.access = view === 'internal' ? Access.siteAdmin(false) : Access.anonymous();
+    return requestContext.run({ view, access: event.locals.access }, () => resolve(event));
   }
 
-  const secret = authSecret() as string;
-  const user = unseal<User>(secret, 'session', event.cookies.get(SESSION_COOKIE));
+  const { user, access } = await resolveViewer(event.cookies, event.url.protocol === 'https:');
   event.locals.user = user;
-  const view = user && isAllowed(user) ? 'internal' : 'public';
+  event.locals.access = access;
+  // 'internal' = sees everything (site admin, or admin on the namespace repo — the owner)
+  const view: 'internal' | 'public' = access.isSiteAdmin || access.owner ? 'internal' : 'public';
   event.locals.view = view;
+  const key = user ? userKey(user) : undefined;
+  // editors get their own studio worktree (push mode); computed here, created on first edit
+  const checkout = key && access.anyWrite ? studioCheckoutFor(key, user) : undefined;
+  const ctx = { view, access, userKey: key, ...checkout };
 
-  const res = await requestContext.run({ view }, () => resolve(event));
+  const res = await requestContext.run(ctx, () => resolve(event));
   // Pages differ by who's asking: never let a shared cache serve one viewer's page to another.
   try {
-    if (!res.headers.has('cache-control') || view === 'internal')
+    if (!res.headers.has('cache-control') || access.signedIn)
       res.headers.set('cache-control', 'private, no-store');
     res.headers.append('vary', 'cookie');
     return res;
