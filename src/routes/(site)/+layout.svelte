@@ -29,7 +29,19 @@
         <a href={item.href} class:active={$page.url.pathname === item.href}>{item.label}</a>
       {/each}
     </nav>
-    <span class="view" class:public={data.view === 'public'}>{data.view}</span>
+    {#if data.auth}
+      {#if data.auth.user}
+        <form method="POST" action="/auth/logout" class="who">
+          {#if data.auth.user.avatar}<img src={data.auth.user.avatar} alt="" width="20" height="20" />{/if}
+          <span title="signed in with {data.auth.user.provider}">{data.auth.user.login}</span>
+          <button class="linkish" type="submit">sign out</button>
+        </form>
+      {:else}
+        <a class="signin" href="/login?to={encodeURIComponent(data.auth.here)}">sign in</a>
+      {/if}
+    {:else}
+      <span class="view" class:public={data.view === 'public'}>{data.view}</span>
+    {/if}
   </header>
   <main>
     {@render children()}
@@ -39,3 +51,28 @@
     <span>{data.view === 'public' ? 'public showcase' : 'internal hub'}</span>
   </footer>
 </div>
+
+<style>
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .who img {
+    border-radius: 50%;
+  }
+  .linkish {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+  }
+  .signin {
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+</style>

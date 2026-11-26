@@ -5,6 +5,7 @@ import { env } from '$env/dynamic/private';
 import { projectForRoot } from '$lib/merge.js';
 import { scrubForPublic } from '$lib/views';
 import { error } from '@sveltejs/kit';
+import { requestView } from './requestView';
 import projectsData from '../../../data/projects.json';
 import type { ProjectRecord, Visibility } from '../types.js';
 
@@ -15,9 +16,12 @@ function publicNames(): Set<string> {
   return new Set(ALL.filter((p) => p.visibility === 'public').map((p) => p.name));
 }
 
-/** The active view: 'public' shows only public-visibility projects; anything else shows all. */
+/**
+ * The active view: 'public' shows only public-visibility projects; 'internal' shows all. Per
+ * request when the hook set one (OAuth mode: signed-in + allowlisted → internal), else ATLAS_VIEW.
+ */
 export function currentView(): Visibility {
-  return env.ATLAS_VIEW === 'public' ? 'public' : 'internal';
+  return requestView() ?? (env.ATLAS_VIEW === 'public' ? 'public' : 'internal');
 }
 
 /**

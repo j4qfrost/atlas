@@ -33,5 +33,7 @@ export interface GitState {
   branch: string | null;
   protectedBranch: boolean;
   files: FileStatus[];
+  /** push mode (unified deploy): commits push the branch and open a PR into `base` */
+  push?: { base: string } | null;
   error?: string;
 }

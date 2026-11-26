@@ -41,9 +41,17 @@ export { parseDiagnostics };
 
 export { NAMESPACES, SEGMENT_RE, sha256 };
 
+// ROOT is where the studio reads and writes (a git checkout). On the unified box deploy that is a
+// studio clone on a volume (ATLAS_ROOT) whose branch may hold edits that aren't merged yet — so
+// readers who can't edit (the public) are served the PUBLISHED copy baked into the image instead
+// (ATLAS_PUBLISHED_ROOT, = /app). Edits go live only when their PR merges and the image rebuilds.
 const SRC_DIR = join(ROOT, 'diagrams');
-const OUT_DIR = join(ROOT, 'data', 'diagrams');
-const MANIFEST = join(ROOT, 'data', 'diagrams.json');
+const PUBLISHED_ROOT = process.env.ATLAS_PUBLISHED_ROOT
+  ? resolve(process.env.ATLAS_PUBLISHED_ROOT)
+  : ROOT;
+const readRoot = () => (editorEnabled() ? ROOT : PUBLISHED_ROOT);
+const outDir = () => join(readRoot(), 'data', 'diagrams');
+const manifestPath = () => join(readRoot(), 'data', 'diagrams.json');
 
 export type Diagram = DiagramMeta & { v: string };
 
@@ -77,17 +85,25 @@ export function assertEditable(): void {
 
 // ── manifest ─────────────────────────────────────────────────────────────────────────────────
 
-// Immutable for the life of a read-only process; re-read on every call while editing.
-let cached: DiagramMeta[] | null = null;
+// The published manifest is immutable for the life of the process (cache it); the editable one
+// is re-read on every call.
+let publishedCache: DiagramMeta[] | null = null;
 
 async function manifest(): Promise<DiagramMeta[]> {
-  if (cached && !dev && !editorEnabled()) return cached;
+  const editing = editorEnabled();
+  // Cacheable only when nothing can write to what non-editors read: a separate published copy, or
+  // an instance with editing off. (Same-root editing instances re-read so saves show up publicly.)
+  const cacheable =
+    !dev && !editing && (PUBLISHED_ROOT !== ROOT || process.env.ATLAS_DIAGRAMS_EDIT !== '1');
+  if (publishedCache && cacheable) return publishedCache;
+  let entries: DiagramMeta[];
   try {
-    cached = JSON.parse(await readFile(MANIFEST, 'utf8')) as DiagramMeta[];
+    entries = JSON.parse(await readFile(manifestPath(), 'utf8')) as DiagramMeta[];
   } catch {
-    cached = [];
+    entries = [];
   }
-  return cached;
+  if (cacheable) publishedCache = entries;
+  return entries;
 }
 
 const withVersion = (e: DiagramMeta): Diagram => ({ ...e, v: e.svgSha.slice(0, 12) });
@@ -120,7 +136,7 @@ export async function findDiagram(owner: string, name: string): Promise<Diagram 
 export async function readDiagramSvg(owner: string, name: string): Promise<string> {
   if (!(await findDiagram(owner, name))) throw error(404, 'Not found');
   try {
-    return await readFile(safePath(OUT_DIR, owner, `${name}.svg`), 'utf8');
+    return await readFile(safePath(outDir(), owner, `${name}.svg`), 'utf8');
   } catch {
     throw error(404, 'Not found');
   }
