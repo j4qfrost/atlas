@@ -98,11 +98,8 @@ diagrams/<owner>/<name>.d2        source (committed) — leading `# title:` / `#
   delete, a per-file diff against `HEAD`, and **Commit** are built in. Commit stages and commits
   only `diagrams/`, `data/diagrams/` and `data/diagrams.json`, refuses on `main`/`master`, takes
   the `atlas` forge-lock (and refuses while another agent holds it), and never pushes.
-  Available in the **internal** view under `pnpm dev`, or on a running instance with
-  `ATLAS_DIAGRAMS_EDIT=1`. Set that only on an instance that runs from the git checkout (the
-  snowman `node build` on :5801), so saves land in the working tree. That instance also needs `d2`
-  on its PATH (or `ATLAS_D2_BIN`). Leave it off on the Hetzner containers, which have no volume, so
-  edits would be lost.
+  Available to signed-in, allowlisted viewers on the live site (push mode: commits open a PR) and
+  under `pnpm dev` (local mode: commits stay on the checkout's branch). See **Deployment** below.
 - **Bulk checks:** `node scripts/diagrams.mjs --validate diagrams/<owner>/*.d2` checks paths,
   links, leaks and d2 compilation without writing anything, so it is safe to run in parallel.
   `pnpm diagrams` renders whatever is stale. `pnpm diagrams:check` and the vitest gate fail CI
@@ -176,38 +173,56 @@ dollar cost or raw prompt text. `/s/*` and its OG image are **exempt from Basic 
 Wiring: `ledger.ts` reads the forge ledger's read-only API (`FORGE_LEDGER_API`, default
 `http://127.0.0.1:8086`) server-side; `merge.js:projectForRoot` maps a session's `project_root`
 dir-slug to a project (encoding-agnostic, mirrors forge `share_links`). Set `PUBLIC_ATLAS_BASE`
-to your public hostname so og:url / og:image are absolute. Full runbook (Cloudflare Tunnel +
-systemd): **`deploy/DEPLOY-PUBLIC.md`**.
+to your public hostname so og:url / og:image are absolute. Deployment: see **Deployment** below.
 
-## Sharing publicly (Tailscale Funnel)
+## Deployment — one instance for everyone
 
-Run a password-gated, **public-view** instance and expose it to the internet via Tailscale Funnel
-(local port stays on loopback; Funnel terminates public HTTPS):
+atlas runs **once**, on the Hetzner CI VM (`ci-cloud`), at **https://atlas.legionofweird.dev**
+(Cloudflare Tunnel → the `atlas` container on `ci_default`, network alias `atlas-public`). Every
+push to `main` rebuilds and recreates it (`.woodpecker.yml` → `deploy/hetzner-compose.yml`).
 
-```bash
-pnpm build
-ATLAS_VIEW=public ATLAS_BASIC_USER=guest ATLAS_BASIC_PASSWORD='your-shared-password' \
-  PORT=5800 HOST=127.0.0.1 node build/index.js &
-tailscale funnel --bg --https=10000 http://127.0.0.1:5800
-# public link: https://snowman.example.ts.net:10000/
-```
+**Who sees what:** with `ATLAS_AUTH_SECRET` set the view is decided per request.
 
-`ATLAS_VIEW=public` is critical for a shared link — it limits the showcase to originated, public
-projects and excludes internal/confidential ones. Turn the link off with
-`tailscale funnel --https=10000 off`.
+- **Public:** anonymous visitors, and signed-in accounts that aren't allowlisted, get the
+  public portfolio.
+- **Internal:** signing in at `/login` with an account on `ATLAS_AUTH_ALLOW` unlocks every
+  project, the workspace notes, private reports, resumes, and the studio.
+- **Login methods:** Forgejo (git.legionofweird.dev) is wired. GitHub and Discord need only their
+  `ATLAS_OAUTH_<P>_ID/_SECRET` set (see the top of `src/lib/server/oauth.ts`).
+- **Session:** an HMAC-signed cookie. The allowlist is re-checked on every request, and every
+  response is `private, no-store` + `Vary: cookie`.
+- **Without `ATLAS_AUTH_SECRET`** the old per-process `ATLAS_VIEW` behaviour applies, which is
+  what `pnpm dev` uses.
 
-## Serving on the tailnet
+**Secrets** are Woodpecker repo secrets, **push events only**, exposed to the deploy step's
+environment and nowhere else. Their source values are in the vault (Ops folder).
 
-`adapter-node` honors `HOST`/`PORT`. Bind to loopback and front it with Tailscale Serve for
-tailnet-only HTTPS (matches the snowman exposure posture in `~/Projects/INFRASTRUCTURE.md`):
+| Secret | What it is |
+|---|---|
+| `atlas_auth_secret` | session signing key ("Atlas Auth Secret") |
+| `atlas_auth_allow` | allowlist, e.g. `forgejo:j4qfrost github:<login> discord:<user id>` |
+| `atlas_oauth_forgejo_id` / `_secret` | the "atlas" OAuth2 app on Forgejo ("Atlas OAuth Forgejo") |
+| `atlas_studio_git_token` | `write:repository`-scoped Forgejo token for studio pushes ("Atlas Studio Git Token") |
 
-```bash
-PORT=5800 HOST=127.0.0.1 node build/index.js &
-tailscale serve --bg --https=8449 http://127.0.0.1:5800
-```
+**Studio on the box:**
+- `deploy/entrypoint.sh` clones the repo into `~/atlas-data/studio/atlas` on branch `studio`.
+- Saves land in that clone. **Commit** pushes `studio` and opens or reuses a PR into `main`.
+- Merge it with a **merge commit**, not a squash, so the branch can fast-forward afterwards.
+- Visitors keep seeing the diagrams baked into the image (`ATLAS_PUBLISHED_ROOT=/app`) until that
+  merge redeploys.
 
-For the public view, run a second instance with `ATLAS_VIEW=public` (public hosting — Cloudflare /
-static front — is architected via the filtered snapshot but deferred to v0.2).
+**Private files:**
+- `~/atlas-data/private/{workspace,reports,migration}` on the box is fed one way from snowman by
+  forge's `atlas-sync-private` and its 15-minute timer.
+- Workspace notes are symlinks into `~/Projects/notes`, so edit them there.
+
+**snowman integrations:**
+- The cost ledger (`:8450`), tsuzuki resumes (`:8451`) and Ollama (`:11434`) are reached over the
+  tailnet. The first two go through `tailscale serve --tcp` to loopback-only services.
+- When snowman sleeps they show as offline and the rest of the site works.
+
+**Local development:** `pnpm dev` (`:5800`, internal view, studio in local mode, so commits stay
+on the checkout's branch and never push).
 
 ## Tests & CI
 

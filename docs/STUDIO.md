@@ -57,7 +57,7 @@ That buys nothing the route-group split didn't already provide.
 | Trigger | What it would actually need |
 |---|---|
 | **Several people editing at once** | Shared state (a CRDT such as Yjs), real auth, and a store other than one git working tree. This is a backend change; the current UI would hold. |
-| **Editing on the Hetzner containers** (public or behind auth) | Persistent storage (a volume, or commits pushed through Forgejo), plus auth stronger than the view gate. The UI code stays the same. |
+| ~~Editing on the Hetzner containers~~ | **Done** (atlas#7): Forgejo OAuth + allowlist, a studio clone on a volume, and commits that push a branch and open a PR. |
 | **Editing more document types** (workspace notes, reports, tags) | Generalize `(app)/studio` into a workspace shell where each document type registers an editor and a preview. This is an incremental refactor, not a rewrite. |
 | **Drag-to-move visual editing** | d2 lays diagrams out automatically, so positions aren't stored in the source. Structured edits (rename a node, set a shape or style from a property panel) would go through d2's Go `oracle` API, behind a small sidecar or d2's WASM build. Click-to-source plus completion is the right model for a text-first format. |
 
