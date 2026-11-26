@@ -179,8 +179,10 @@ export function mergeProjects({ raw, yml, neighbors, groups, github = {}, readab
         scope: tag?.scope,
         ml_bound: tag?.ml_bound,
         at_protocol: tag?.at_protocol,
-        // derived from the remotes, never from the yml flag
-        public: readable[p.name] === true,
+        // Fact: is the source anonymously readable? Probed live by sync for showcase candidates;
+        // for the rest (forks, deprecated…) the yml flag, itself generated from the same remote
+        // check (projects-meta .project-index/remote_visibility.py). Never decides visibility.
+        public: readable[p.name] ?? tag?.public === true,
         notes: tag?.notes,
         visibility: computeVisibility(p, tag, readable[p.name]),
         neighbors: (neighbors[p.name] ?? []).slice(0, TOP_NEIGHBORS),

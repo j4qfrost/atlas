@@ -1,11 +1,11 @@
 import { findProject } from '$lib/server/data';
+import { ciStatus } from '$lib/server/integrations/actions';
 import { repoStatus } from '$lib/server/integrations/forgejo';
 import { dataOrNull } from '$lib/server/integrations/types';
-import { ciStatus } from '$lib/server/integrations/woodpecker';
 import type { LiveStatus } from '$lib/types';
 import { error, json } from '@sveltejs/kit';
 
-// Short in-process TTL cache so a page reload doesn't hammer Forgejo/Woodpecker.
+// Short in-process TTL cache so a page reload doesn't hammer Forgejo.
 const TTL_MS = 60_000;
 const cache = new Map<string, { at: number; val: LiveStatus }>();
 
