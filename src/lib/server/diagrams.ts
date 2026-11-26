@@ -26,7 +26,7 @@ import {
   parseMeta,
   publicLeaks,
   removeSource,
-  renderD2,
+  renderBest,
   sha256,
   renderInput,
   renderSource
@@ -137,6 +137,20 @@ export async function readDiagramSvg(owner: string, name: string): Promise<strin
   if (!(await findDiagram(owner, name))) throw error(404, 'Not found');
   try {
     return await readFile(safePath(outDir(), owner, `${name}.svg`), 'utf8');
+  } catch {
+    throw error(404, 'Not found');
+  }
+}
+
+/**
+ * The .d2 source of a diagram this view can see — the one its SVG was rendered from (published
+ * copy for non-editors). Read-only and view-gated, unlike readDiagramSource (editor-only). The
+ * node explainer reads author notes / anchors from it; comments never reach the client.
+ */
+export async function readVisibleSource(owner: string, name: string): Promise<string> {
+  if (!(await findDiagram(owner, name))) throw error(404, 'Not found');
+  try {
+    return await readFile(safePath(join(readRoot(), 'diagrams'), owner, `${name}.d2`), 'utf8');
   } catch {
     throw error(404, 'Not found');
   }
@@ -300,7 +314,8 @@ export async function previewDiagram(owner: string, source: string): Promise<Pre
       const e = problems.join('\n');
       return { ok: false, error: e, diagnostics: parseDiagnostics(e) };
     }
-    const r = await renderD2(linked.source, { timeoutMs: 10_000 });
+    // same untangle pick as a save, so the preview is what gets committed
+    const r = await renderBest(linked.source, { timeoutMs: 10_000 });
     if (!r.ok) return { ok: false, error: r.error, diagnostics: parseDiagnostics(r.error) };
     return { ok: true, svg: r.svg, ...parseMeta(source, 'untitled'), links: linked.projects };
   } finally {

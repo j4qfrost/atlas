@@ -16,5 +16,8 @@ vite.config.js.timestamp-*
 /reports/*.md
 !/reports/README.md
 
+# Diagram explanation cache + usage signals (box: /srv/studio/explain)
+/.explain-cache
+
 # vendored D2.js build output (see vendor/d2js/README.md; reproducible from SHA256SUMS)
 /vendor/d2js/dist

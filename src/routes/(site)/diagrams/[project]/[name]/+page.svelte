@@ -2,6 +2,7 @@
   import { diagramSrc, onDiagramUpdate } from '$lib/diagramHmr';
   import Caption from '$lib/components/Caption.svelte';
   import { decodeId, parseEdgeId } from '$lib/studio/srcmap';
+  import ExplainPanel from '$lib/components/ExplainPanel.svelte';
 
   let { data } = $props();
   const m = $derived(data.meta);
@@ -72,7 +73,56 @@
     applyFocus();
   }
 
+  // ── right-click menu: Explain / highlight / open link / copy id ──────────────────────────
+  let menu = $state<{ x: number; y: number; id: string; label: string; href: string | null } | null>(null);
+  let explaining = $state<{ id: string; label: string } | null>(null);
+
+  /** A shape's name: the first line of its own label (d2 renders lines as <tspan>s). */
+  function labelOf(id: string): string {
+    const own = groups.get(id)?.querySelector(':scope > text');
+    const first = own?.querySelector('tspan') ?? own;
+    return (first?.textContent?.trim() || id.split('.').at(-1)) ?? id;
+  }
+
+  function onContextMenu(e: MouseEvent) {
+    const t = e.target as Element;
+    // innermost SHAPE under the cursor (edges have no explanation of their own)
+    let el: Element | null = t.closest('[data-el]');
+    while (el && parseEdgeId(el.getAttribute('data-el') ?? '')) el = el.parentElement?.closest('[data-el]') ?? null;
+    const id = el?.getAttribute('data-el');
+    if (!id) return; // background: keep the browser menu
+    e.preventDefault();
+    const a = t.closest('a');
+    menu = {
+      x: Math.min(e.clientX, window.innerWidth - 220),
+      y: Math.min(e.clientY, window.innerHeight - 170),
+      id,
+      label: labelOf(id),
+      href: a?.getAttribute('href') ?? a?.getAttribute('xlink:href') ?? null
+    };
+  }
+
+  function menuExplain() {
+    if (menu) explaining = { id: menu.id, label: menu.label };
+    menu = null;
+  }
+  function menuFocus() {
+    if (menu) {
+      focus = menu.id;
+      applyFocus();
+    }
+    menu = null;
+  }
+  function menuCopy() {
+    if (menu) void navigator.clipboard?.writeText(menu.id);
+    menu = null;
+  }
+
   function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && menu) {
+      menu = null;
+      return;
+    }
     if (e.key === 'Escape' && focus) {
       focus = null;
       applyFocus();
@@ -186,9 +236,28 @@
        and a test asserts no script or on*= handlers in any committed SVG. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions — mouse
        focus aid only; Escape clears it, and links inside stay keyboard-reachable -->
-  <div class="svg" bind:this={host} onclick={onStageClick}>{@html svg}</div>
+  <div class="svg" bind:this={host} onclick={onStageClick} oncontextmenu={onContextMenu}>{@html svg}</div>
   {#if err}<pre class="err" role="alert">{err}</pre>{/if}
 </div>
+
+{#if menu}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="scrim" onclick={() => (menu = null)} oncontextmenu={(e) => { e.preventDefault(); menu = null; }}></div>
+  <div class="ctx" role="menu" style="left:{menu.x}px; top:{menu.y}px">
+    <p class="ctx-title">{menu.label}</p>
+    <!-- svelte-ignore a11y_autofocus -->
+    <button role="menuitem" type="button" autofocus onclick={menuExplain}>Explain this node</button>
+    <button role="menuitem" type="button" onclick={menuFocus}>Highlight connections</button>
+    {#if menu.href}
+      <a role="menuitem" href={menu.href} target={/^https?:/.test(menu.href) ? '_blank' : undefined} rel="noopener noreferrer" onclick={() => (menu = null)}>Open link ↗</a>
+    {/if}
+    <button role="menuitem" type="button" onclick={menuCopy}>Copy node id</button>
+  </div>
+{/if}
+
+{#if explaining}
+  <ExplainPanel project={m.project} name={m.name} node={explaining.id} label={explaining.label} onclose={() => (explaining = null)} />
+{/if}
 
 <footer class="meta">
   {#if data.links.length}
@@ -209,7 +278,8 @@
   {/if}
   <p class="hint">
     Linked nodes open their repo or project page; click any other node to highlight its
-    connections (Esc or click again to clear).
+    connections (Esc or click again to clear). Right-click a node to have it explained from the
+    project's source comments and docs.
   </p>
 </footer>
 
@@ -312,6 +382,50 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
+  }
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+  }
+  .ctx {
+    position: fixed;
+    z-index: 50;
+    min-width: 13rem;
+    display: flex;
+    flex-direction: column;
+    padding: 0.3rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+  }
+  .ctx-title {
+    margin: 0.2rem 0.6rem 0.3rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 16rem;
+  }
+  .ctx button,
+  .ctx a {
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 5px;
+    padding: 0.4rem 0.6rem;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+  .ctx button:hover,
+  .ctx a:hover,
+  .ctx button:focus-visible {
+    background: color-mix(in srgb, var(--border) 45%, transparent);
+    outline: none;
   }
   .hint {
     width: 100%;

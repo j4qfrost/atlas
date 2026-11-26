@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ENGINES, pickLayout, pinnedEngine, scoreSvg } from './untangle.mjs';
 
 // The atlas root. From the CLI / vite plugin this file sits in scripts/; once the SvelteKit server
 // bundles it (the live editor renders on save) import.meta.url points into build/, so fall back to
@@ -231,9 +232,10 @@ export function parseMeta(source, name) {
  * Render D2 source → SVG via the d2 CLI over stdin/stdout. Never throws: returns
  * `{ ok: true, svg }` or `{ ok: false, error }` (d2's own line:col diagnostics, or "d2 not found").
  */
-export function renderD2(source, { timeoutMs = 20_000 } = {}) {
+export function renderD2(source, { timeoutMs = 20_000, layout } = {}) {
   const args = ['--pad', '24', '--omit-version'];
   if (!/theme-id\s*:/.test(source)) args.push('--theme', DEFAULT_THEME);
+  if (layout && !pinnedEngine(source)) args.push('--layout', layout);
   args.push('-', '-');
   return new Promise((done) => {
     let child;
@@ -278,6 +280,41 @@ export function renderD2(source, { timeoutMs = 20_000 } = {}) {
     child.stdin.end(source);
   });
 }
+
+/**
+ * Render with the untangle post-harness: dagre first; when it leaves ≥ UNTANGLE_FROM crossings,
+ * also try the other engine(s) and keep the least tangled one that clears the bar in
+ * scripts/untangle.mjs (pickLayout). An author's `layout-engine` pin always wins.
+ * Returns the render result plus { layout, tangle: { crossings, edges, alternatives } }.
+ */
+export async function renderBest(source, opts = {}) {
+  const pinned = pinnedEngine(source);
+  const first = await renderD2(source, { ...opts, layout: pinned ? undefined : 'dagre' });
+  if (!first.ok) return first;
+  const base = scoreSvg(first.svg);
+  const tangle = (s, extra = {}) => ({ crossings: s.crossings, edges: s.edges, ...extra });
+  if (pinned || base.crossings < UNTANGLE_FROM || process.env.ATLAS_UNTANGLE === '0') {
+    return { ...first, layout: pinned ?? 'dagre', tangle: tangle(base) };
+  }
+  const renders = { dagre: first.svg };
+  for (const eng of ENGINES.filter((e) => e !== 'dagre')) {
+    const r = await renderD2(source, { ...opts, layout: eng });
+    if (r.ok) renders[eng] = r.svg;
+  }
+  const pick = pickLayout(renders);
+  const alternatives = Object.fromEntries(
+    Object.entries(pick.scores).map(([k, v]) => [k, v.crossings])
+  );
+  return {
+    ok: true,
+    svg: renders[pick.engine],
+    layout: pick.engine,
+    tangle: tangle(pick.scores[pick.engine], { alternatives })
+  };
+}
+
+/** Below this many crossings the default layout is kept without trying alternatives. */
+const UNTANGLE_FROM = 2;
 
 export async function readManifest() {
   try {
@@ -356,14 +393,20 @@ export function renderSource(project, name) {
       prev &&
       prev.sourceSha === sha &&
       prev.renderSha === renderSha &&
+      prev.layout &&
       existsSync(svgPath(project, name))
     ) {
       return { ...prev, ok: true };
     }
     const problems = [...linked.errors, ...publicLeaks(project, source)];
     if (problems.length) return { project, name, ok: false, error: problems.join('\n') };
-    const res = await renderD2(linked.source);
+    const res = await renderBest(linked.source);
     if (!res.ok) return { project, name, ok: false, error: res.error };
+    // ratchet (warn, never fail): a re-render that leaves the diagram MORE tangled is reported
+    const warning =
+      prev?.tangle && res.tangle.crossings > prev.tangle.crossings
+        ? `more tangled: ${prev.tangle.crossings} → ${res.tangle.crossings} edge crossings`
+        : undefined;
     const out = svgPath(project, name);
     await mkdir(dirname(out), { recursive: true });
     await writeFile(out, res.svg);
@@ -374,14 +417,16 @@ export function renderSource(project, name) {
       links: linked.projects,
       sourceSha: sha,
       renderSha,
-      svgSha: sha256(res.svg)
+      svgSha: sha256(res.svg),
+      layout: res.layout,
+      tangle: res.tangle
     };
     const entries = (await readManifest()).filter(
       (e) => !(e.project === project && e.name === name)
     );
     entries.push(entry);
     await writeManifest(entries);
-    return { ...entry, ok: true };
+    return { ...entry, ok: true, warning };
   });
 }
 
@@ -417,6 +462,7 @@ export async function staleSources() {
       !e ||
       e.sourceSha !== sha256(src) ||
       e.renderSha !== renderSha ||
+      !e.layout || // rendered before the untangle harness — re-render to score + pick a layout
       !existsSync(svgPath(s.project, s.name))
     ) {
       stale.push(s);
@@ -462,9 +508,71 @@ async function validate(files) {
   if (bad) process.exit(1);
 }
 
+/** Readability report from the committed SVGs (no d2 needed): worst first, with crossing pairs. */
+async function tangleReport() {
+  const { extractEdges } = await import('./untangle.mjs');
+  const rows = [];
+  for (const e of await readManifest()) {
+    let svg;
+    try {
+      svg = await readFile(svgPath(e.project, e.name), 'utf8');
+    } catch {
+      continue;
+    }
+    rows.push({ id: `${e.project}/${e.name}`, layout: e.layout ?? 'dagre', ...scoreSvg(svg), svg });
+  }
+  rows.sort((a, b) => b.crossings - a.crossings);
+  const total = rows.reduce((n, r) => n + r.crossings, 0);
+  console.log(
+    `edge crossings: ${total} across ${rows.filter((r) => r.crossings).length}/${rows.length} diagrams\n`
+  );
+  for (const r of rows.filter((r) => r.crossings).slice(0, 15)) {
+    console.log(`${String(r.crossings).padStart(3)}  ${r.id}  (${r.edges} edges, ${r.layout})`);
+    // the edges involved in the most crossings — where to restructure (group, reorder, direction)
+    const hits = new Map();
+    const es = extractEdges(r.svg);
+    const { crossingPairs } = await import('./untangle.mjs');
+    for (const [a, b] of crossingPairs(es))
+      for (const id of [a, b]) hits.set(id, (hits.get(id) ?? 0) + 1);
+    const worst = [...hits].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    for (const [id, n] of worst) console.log(`       ${n}× ${id}`);
+  }
+}
+
+/** Enrichment coverage per diagram: tooltips, @src/@doc anchors, notes (docs/DIAGRAM-ENRICHMENT.md). */
+async function enrichmentReport() {
+  const { enrichmentCoverage } = await import('./d2nodes.mjs');
+  let t = { nodes: 0, tooltip: 0, anchored: 0, notes: 0 };
+  const rows = [];
+  for (const s of await listSources()) {
+    const c = enrichmentCoverage(await readFile(s.path, 'utf8'));
+    rows.push([`${s.project}/${s.name}`, c]);
+    t = {
+      nodes: t.nodes + c.nodes,
+      tooltip: t.tooltip + c.tooltip,
+      anchored: t.anchored + c.anchored,
+      notes: t.notes + c.notes
+    };
+  }
+  const pct = (n, d) => `${Math.round((100 * n) / Math.max(1, d))}%`;
+  console.log(
+    `nodes ${t.nodes} · tooltip ${pct(t.tooltip, t.nodes)} · anchored ${pct(t.anchored, t.nodes)} · notes ${pct(t.notes, t.nodes)}`
+  );
+  console.log(
+    '(per-node retrieval coverage needs the sources: use the atlas-explain MCP tool diagram_nodes on snowman)\n'
+  );
+  rows.sort((a, b) => a[1].anchored / a[1].nodes - b[1].anchored / b[1].nodes);
+  for (const [id, c] of rows)
+    console.log(
+      `${pct(c.anchored, c.nodes).padStart(4)} anchored  ${pct(c.tooltip, c.nodes).padStart(4)} tooltip  ${id} (${c.nodes})`
+    );
+}
+
 async function main(argv) {
   const vi = argv.indexOf('--validate');
   if (vi !== -1) return validate(argv.slice(vi + 1));
+  if (argv.includes('--tangle')) return tangleReport();
+  if (argv.includes('--enrichment')) return enrichmentReport();
   const check = argv.includes('--check');
   const all = argv.includes('--all');
   const stale = all ? await listSources() : await staleSources();
@@ -482,8 +590,11 @@ async function main(argv) {
   let failed = 0;
   for (const s of stale) {
     const r = await renderSource(s.project, s.name);
-    if (r.ok) console.log(`rendered ${s.project}/${s.name}`);
-    else {
+    if (r.ok) {
+      const t = r.tangle ? ` · ${r.layout}, ${r.tangle.crossings} crossings` : '';
+      console.log(`rendered ${s.project}/${s.name}${t}`);
+      if (r.warning) console.warn(`  ⚠ ${r.warning} — see \`pnpm diagrams --tangle\``);
+    } else {
       failed++;
       console.error(`FAILED ${s.project}/${s.name}:\n  ${r.error.replaceAll('\n', '\n  ')}`);
     }
