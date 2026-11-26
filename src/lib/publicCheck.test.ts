@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { publicLeaks } from '../../scripts/diagrams.mjs';
-import { apiUrl, resolveReadable } from '../../scripts/public-check.mjs';
+import { apiUrl, probeGit, resolveReadable } from '../../scripts/public-check.mjs';
 
 // Fake anonymous API: url → status/body, so the remote-truth logic is tested without network.
 function fakeFetch(table: Record<string, { status: number; body?: unknown } | 'throw'>) {
@@ -74,10 +74,29 @@ describe('public visibility from remotes', () => {
         rec('b', null, 'https://git.legionofweird.dev/j4qfrost/b'),
         rec('c', 'https://github.com/j4qfrost/c', null)
       ],
-      fetchImpl as typeof fetch
+      fetchImpl as typeof fetch,
+      () => 'unknown' // git fallback can't answer either
     );
     expect(readable).toEqual({ a: false });
     expect(unknown.map((u) => u.name).sort()).toEqual(['b', 'c']);
+  });
+});
+
+describe('git fallback when the API is rate-limited', () => {
+  it('a rate-limited API defers to the anonymous git probe', async () => {
+    const { readable, unknown } = await resolveReadable(
+      [
+        rec('c', 'https://github.com/j4qfrost/c', null),
+        rec('d', 'https://github.com/j4qfrost/d', null)
+      ],
+      fakeFetch({ [GH('c')]: { status: 403 }, [GH('d')]: { status: 403 } }) as typeof fetch,
+      (url) => (url === GH('c') ? 'public' : 'private')
+    );
+    expect(readable).toEqual({ c: true, d: false });
+    expect(unknown).toEqual([]);
+  });
+  it('probeGit ignores URLs it does not understand', () => {
+    expect(probeGit('https://example.com/whatever')).toBe('unknown');
   });
 });
 
