@@ -10,14 +10,14 @@
 // From code it reads only the doc layer: module docs (//!, ///, /** */, """docstrings""",
 // @moduledoc, a leading # block) — never function bodies.
 //
-// Safety: only files `git ls-files` tracks (no .env, no build output), resolved inside the repo
+// Safety: only files git tracks (read from .git/index — no git process; no .env, no build output), resolved inside the repo
 // root (realpath), size-capped, secret-shaped lines redacted. The retrieved text is DATA for the
 // model and is quoted as such; citations come from here, never from the model.
 
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import { trackedPaths } from './git-index.mjs';
 
 export const WORKSPACE = resolve(
   process.env.ATLAS_WORKSPACE_ROOT ?? join(process.env.HOME ?? '', 'Projects')
@@ -42,19 +42,15 @@ export function projectRoot(project, root = WORKSPACE) {
 }
 
 const lsCache = new Map();
-/** Tracked files (repo-relative), cached for 5 minutes. */
+/**
+ * Tracked files (repo-relative), cached for 5 minutes. Read straight from `.git/index`
+ * (scripts/git-index.mjs) — no git process, so a repo's own config can never execute anything.
+ * An index the reader can't fully parse yields [] (fail closed: nothing is retrievable).
+ */
 export function trackedFiles(repo) {
   const hit = lsCache.get(repo);
   if (hit && Date.now() - hit.at < 300_000) return hit.files;
-  let files = [];
-  try {
-    files = execFileSync('git', ['-C', repo, 'ls-files', '-z'], { maxBuffer: 64e6 })
-      .toString('utf8')
-      .split('\0')
-      .filter((f) => f && !SKIP_RE.test(f));
-  } catch {
-    files = [];
-  }
+  const files = (trackedPaths(repo) ?? []).filter((f) => !SKIP_RE.test(f));
   lsCache.set(repo, { at: Date.now(), files });
   return files;
 }
