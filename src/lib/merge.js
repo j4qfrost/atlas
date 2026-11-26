@@ -103,22 +103,37 @@ const TOP_NEIGHBORS = 8;
 /**
  * Decide whether a project may appear in the public-facing view.
  *
- * Public iff: it has a filter-layer entry marked `public: true`, it is `scope: originated`
- * (we never publicly showcase forks/mirrors — see the originated-vs-forked rule), its status
- * is not `deprecated`, and it is not on the confidential denylist. A project with no yml entry
- * defaults to internal (safe default — opt in, never opt out).
+ * Public/private is NOT configured here: the source of truth is the remotes. `readable` is
+ * whether an anonymous visitor can read the source on GitHub or Forgejo (resolved by
+ * `pnpm sync` → scripts/public-check.mjs). On top of that, atlas applies its own SHOWCASE
+ * policy: only `scope: originated` work (never forks/mirrors — the originated-vs-forked rule),
+ * not deprecated/archived, not on the confidential denylist. A project with no yml entry, or
+ * whose readability is unknown, defaults to internal (fail closed).
  *
  * @param {RawProject} raw
  * @param {YmlTag | undefined} yml
+ * @param {boolean | undefined} readable  source anonymously readable on a remote?
  * @returns {Visibility}
  */
-export function computeVisibility(raw, yml) {
-  if (CONFIDENTIAL.has(raw.name)) return 'internal';
-  if (!yml) return 'internal';
-  if (yml.public !== true) return 'internal';
-  if (yml.scope !== 'originated') return 'internal';
-  if (raw.status === 'deprecated' || yml.status === 'archived') return 'internal';
+export function computeVisibility(raw, yml, readable) {
+  if (readable !== true) return 'internal';
+  if (!isShowcaseCandidate(raw, yml)) return 'internal';
   return 'public';
+}
+
+/**
+ * The showcase policy alone (no remote facts): could this project be public if its source is?
+ * Sync uses it to probe only candidates' remotes.
+ *
+ * @param {RawProject} raw
+ * @param {YmlTag | undefined} yml
+ */
+export function isShowcaseCandidate(raw, yml) {
+  if (CONFIDENTIAL.has(raw.name)) return false;
+  if (!yml) return false;
+  if (yml.scope !== 'originated') return false;
+  if (raw.status === 'deprecated' || yml.status === 'archived') return false;
+  return true;
 }
 
 /**
@@ -131,9 +146,10 @@ export function computeVisibility(raw, yml) {
  * @param {Record<string, Neighbor[]>} sources.neighbors  .project-index/neighbors.json
  * @param {Group[]} sources.groups              .project-index/groups.json
  * @param {Record<string, string>} [sources.github]  name → GitHub web URL (from each checkout's git remotes)
+ * @param {Record<string, boolean>} [sources.readable]  name → source anonymously readable on a remote
  * @returns {ProjectRecord[]} sorted by name
  */
-export function mergeProjects({ raw, yml, neighbors, groups, github = {} }) {
+export function mergeProjects({ raw, yml, neighbors, groups, github = {}, readable = {} }) {
   // name -> { label, cohesion } from the k-means groups
   /** @type {Record<string, { label: string; cohesion: number }>} */
   const groupOf = {};
@@ -163,9 +179,10 @@ export function mergeProjects({ raw, yml, neighbors, groups, github = {} }) {
         scope: tag?.scope,
         ml_bound: tag?.ml_bound,
         at_protocol: tag?.at_protocol,
-        public: tag?.public,
+        // derived from the remotes, never from the yml flag
+        public: readable[p.name] === true,
         notes: tag?.notes,
-        visibility: computeVisibility(p, tag),
+        visibility: computeVisibility(p, tag, readable[p.name]),
         neighbors: (neighbors[p.name] ?? []).slice(0, TOP_NEIGHBORS),
         group: groupOf[p.name] ?? null,
         repo: {

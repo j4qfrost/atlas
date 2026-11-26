@@ -90,7 +90,7 @@ const GENERIC_NAMES = new Set(['notes']);
 /**
  * Public-view leak guard (mirrors scrubForPublic in src/lib/views.ts): a diagram owned by a
  * PUBLIC project renders on the public site, so it may not link to or name an internal project.
- * Comment lines (`# …`) don't render and are ignored. Returns error strings (empty = clean).
+ * Comment lines (`# …`) don't render and are ignored — except `# title:` / `# caption:`, which do. Returns error strings (empty = clean).
  */
 export function publicLeaks(owner, source, vis = projectVisibility()) {
   if (vis.get(owner) !== 'public') return [];
@@ -99,7 +99,8 @@ export function publicLeaks(owner, source, vis = projectVisibility()) {
     .map(([n]) => n);
   const errors = [];
   source.split('\n').forEach((raw, i) => {
-    const line = raw.replace(/^\s*#.*$/, '');
+    // Comments don't render — EXCEPT the `# title:` / `# caption:` header, which atlas displays.
+    const line = /^\s*#\s*(title|caption)\s*:/i.test(raw) ? raw : raw.replace(/^\s*#.*$/, '');
     for (const m of line.matchAll(
       /\blink\s*:\s*["']?(forgejo|github|repo|project):(_?[a-z0-9][a-z0-9-]*)/g
     )) {
