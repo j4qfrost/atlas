@@ -34,14 +34,37 @@ export function resolveNeighbors(
  * names would ship to the browser even though they're never rendered as a card. Drop any
  * neighbour/related pointing outside `publicNames`, and drop the internal `notes` annotation.
  */
-export function scrubForPublic(p: ProjectRecord, publicNames: Set<string>): ProjectRecord {
+export function scrubForPublic(
+  p: ProjectRecord,
+  publicNames: Set<string>,
+  internalNames: readonly string[] = []
+): ProjectRecord {
   // Omit `notes` entirely (an internal annotation) and keep only public cross-references.
   const { notes: _notes, ...rest } = p;
   return {
     ...rest,
+    blurb: redactNames(p.blurb, internalNames),
     neighbors: p.neighbors.filter((n) => publicNames.has(n.name)),
     related: p.related.filter((r) => publicNames.has(r))
   };
+}
+
+// Internal project names that are also ordinary English words — redacting them would mangle prose.
+const GENERIC = new Set(['notes', 'forge']);
+
+/**
+ * Free text (the blurb) can name a sibling project. Visibility is decided by the remotes, so a
+ * project can turn public while its text still mentions a private one ("MIDI/OSC-bridged with
+ * marjoram") — replace whole-word internal names with a neutral phrase.
+ */
+export function redactNames(text: string, internalNames: readonly string[]): string {
+  let out = text;
+  for (const n of internalNames) {
+    if (GENERIC.has(n)) continue;
+    const re = new RegExp(`(^|[^a-z0-9_-])${n.replace(/[-]/g, '\\-')}(?=$|[^a-z0-9_-])`, 'gi');
+    out = out.replace(re, '$1a private project');
+  }
+  return out;
 }
 
 export interface GroupView {

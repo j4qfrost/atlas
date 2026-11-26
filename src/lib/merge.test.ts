@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIDENTIAL,
   computeVisibility,
+  isShowcaseCandidate,
   mergeProjects,
   normalizeSlug,
   projectForRoot
@@ -33,32 +34,35 @@ const yml = (over: Partial<YmlTag> = {}): YmlTag => ({
   ...over
 });
 
-describe('computeVisibility', () => {
-  it('is public when originated + public + active + not confidential', () => {
-    expect(computeVisibility(raw(), yml())).toBe('public');
+describe('computeVisibility (remotes are the source of truth)', () => {
+  it('is public when the source is readable + originated + active + not confidential', () => {
+    expect(computeVisibility(raw(), yml(), true)).toBe('public');
   });
 
-  it('is internal when there is no yml entry (safe default)', () => {
-    expect(computeVisibility(raw(), undefined)).toBe('internal');
+  it('ignores the yml public flag entirely — readability decides', () => {
+    expect(computeVisibility(raw(), yml({ public: true }), false)).toBe('internal');
+    expect(computeVisibility(raw(), yml({ public: false }), true)).toBe('public');
   });
 
-  it('is internal when not public', () => {
-    expect(computeVisibility(raw(), yml({ public: false }))).toBe('internal');
+  it('fails closed when readability is unknown or there is no yml entry', () => {
+    expect(computeVisibility(raw(), yml(), undefined)).toBe('internal');
+    expect(computeVisibility(raw(), undefined, true)).toBe('internal');
   });
 
-  it('is internal for forks/mirrors even if public', () => {
-    expect(computeVisibility(raw(), yml({ scope: 'fork' }))).toBe('internal');
-    expect(computeVisibility(raw(), yml({ scope: 'mirror' }))).toBe('internal');
+  it('keeps forks/mirrors internal even when their source is readable (showcase policy)', () => {
+    expect(computeVisibility(raw(), yml({ scope: 'fork' }), true)).toBe('internal');
+    expect(computeVisibility(raw(), yml({ scope: 'mirror' }), true)).toBe('internal');
+    expect(isShowcaseCandidate(raw(), yml({ scope: 'fork' }))).toBe(false);
   });
 
   it('is internal when deprecated/archived', () => {
-    expect(computeVisibility(raw({ status: 'deprecated' }), yml())).toBe('internal');
-    expect(computeVisibility(raw(), yml({ status: 'archived' }))).toBe('internal');
+    expect(computeVisibility(raw({ status: 'deprecated' }), yml(), true)).toBe('internal');
+    expect(computeVisibility(raw(), yml({ status: 'archived' }), true)).toBe('internal');
   });
 
-  it('keeps confidential projects internal even when fully public-tagged', () => {
+  it('keeps confidential projects internal even when readable', () => {
     const name = [...CONFIDENTIAL][0];
-    expect(computeVisibility(raw({ name }), yml())).toBe('internal');
+    expect(computeVisibility(raw({ name }), yml(), true)).toBe('internal');
   });
 });
 
@@ -78,7 +82,8 @@ describe('mergeProjects', () => {
       raw: [raw()],
       yml: { demo: yml({ notes: 'hi' }) },
       neighbors,
-      groups
+      groups,
+      readable: { demo: true }
     });
     expect(rec.language).toBe('rust');
     expect(rec.notes).toBe('hi');

@@ -41,8 +41,14 @@ export function requireInternal(): void {
 export function loadProjects(): ProjectRecord[] {
   if (currentView() !== 'public') return ALL;
   const pub = publicNames();
-  return ALL.filter((p) => p.visibility === 'public').map((p) => scrubForPublic(p, pub));
+  return ALL.filter((p) => p.visibility === 'public').map((p) =>
+    scrubForPublic(p, pub, internalNames())
+  );
 }
+
+/** Names of every project that is NOT public — redacted from public free text. */
+const internalNames = (): string[] =>
+  ALL.filter((p) => p.visibility !== 'public').map((p) => p.name);
 
 /** One project by name, or undefined — respects the current view. */
 export function findProject(name: string): ProjectRecord | undefined {
@@ -56,7 +62,9 @@ export function findProject(name: string): ProjectRecord | undefined {
  */
 export function publicProjects(): ProjectRecord[] {
   const pub = publicNames();
-  return ALL.filter((p) => p.visibility === 'public').map((p) => scrubForPublic(p, pub));
+  return ALL.filter((p) => p.visibility === 'public').map((p) =>
+    scrubForPublic(p, pub, internalNames())
+  );
 }
 
 /**

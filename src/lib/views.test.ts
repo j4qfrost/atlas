@@ -99,3 +99,17 @@ describe('scrubForPublic', () => {
     expect(out.neighbors).toHaveLength(1);
   });
 });
+
+describe('redactNames (public free text)', () => {
+  it('replaces whole-word internal names, leaves substrings and generic words alone', async () => {
+    const { redactNames } = await import('./views.js');
+    expect(redactNames('MIDI/OSC-bridged with marjoram.', ['marjoram'])).toBe(
+      'MIDI/OSC-bridged with a private project.'
+    );
+    expect(redactNames('theatre and theater-goers', ['marjoram'])).toBe('theatre and theater-goers');
+    expect(redactNames('Marjoram drives the lights', ['marjoram'])).toBe(
+      'a private project drives the lights'
+    );
+    expect(redactNames('a forge of ideas', ['forge'])).toBe('a forge of ideas');
+  });
+});
