@@ -43,7 +43,7 @@ This project is pre-1.0. Security fixes land on the default branch (`main`); onl
 
 ## Handling of secrets
 
-- **Never embed a credential** (Forgejo / Woodpecker / GitHub tokens, etc.) in code, config,
+- **Never embed a credential** (Forgejo / GitHub tokens, etc.) in code, config,
   fixtures, or test data. Secrets live in a gitignored `.env` or in Vaultwarden; the integration
   adapters read tokens from the environment at use-time and never write them to disk.
 - Credentials are read from the environment at use-time and are not written to disk by this

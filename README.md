@@ -117,7 +117,7 @@ service never breaks a page. See `.env.example` for config.
 | --- | --- | --- |
 | Ollama (semantic search) | `ollama.ts` | ✅ v0.1 |
 | Forgejo (repo status) | `forgejo.ts` | ✅ v0.1 |
-| Woodpecker (CI status) | `woodpecker.ts` | ✅ v0.1 |
+| Forgejo Actions (CI status) | `actions.ts` | ✅ v0.1 |
 | Grafana/telemetry (build energy, via `dillweed`) | `grafana.ts` | ⬜ stub (v0.2) |
 | Forge session-cost ledger | `ledger.ts` | ✅ session share cards + per-project cost |
 | Tsuzuki (role-tailored resumes) | `tsuzuki.ts` | ✅ internal `/resumes` (proxied) |
@@ -179,7 +179,7 @@ to your public hostname so og:url / og:image are absolute. Deployment: see **Dep
 
 atlas runs **once**, on the Hetzner CI VM (`ci-cloud`), at **https://atlas.legionofweird.dev**
 (Cloudflare Tunnel → the `atlas` container on `ci_default`, network alias `atlas-public`). Every
-push to `main` rebuilds and recreates it (`.woodpecker.yml` → `deploy/hetzner-compose.yml`).
+push to `main` rebuilds and recreates it (`.forgejo/workflows/ci.yml` → `deploy/hetzner-compose.yml`).
 
 **Who sees what:** with `ATLAS_AUTH_SECRET` set the view is decided per request.
 
@@ -194,8 +194,8 @@ push to `main` rebuilds and recreates it (`.woodpecker.yml` → `deploy/hetzner-
 - **Without `ATLAS_AUTH_SECRET`** the old per-process `ATLAS_VIEW` behaviour applies, which is
   what `pnpm dev` uses.
 
-**Secrets** are Woodpecker repo secrets, **push events only**, exposed to the deploy step's
-environment and nowhere else. Their source values are in the vault (Ops folder).
+**Secrets** are Forgejo Actions repo secrets, used only by the deploy job (push to `main`), exposed
+to its environment and nowhere else. Their source values are in the vault (Ops folder).
 
 | Secret | What it is |
 |---|---|
@@ -227,5 +227,5 @@ on the checkout's branch and never push).
 ## Tests & CI
 
 vitest covers the pure logic (merge/visibility, facet filter, view shaping, cosine/text ranking,
-integration fallback). `.woodpecker.yml` runs `check → lint → test → build` on the committed
+integration fallback). `.forgejo/workflows/ci.yml` runs `check → lint → test → build` on the committed
 snapshot. License: MIT. Security policy: `SECURITY.md`.
