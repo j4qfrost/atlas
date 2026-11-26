@@ -1,6 +1,7 @@
 <script lang="ts">
   import { diagramSrc, onDiagramUpdate } from '$lib/diagramHmr';
   import Caption from '$lib/components/Caption.svelte';
+  import { decodeId, parseEdgeId } from '$lib/studio/srcmap';
 
   let { data } = $props();
   const m = $derived(data.meta);
@@ -15,7 +16,68 @@
 
   $effect(() => {
     svg = data.svg; // navigating between diagrams
+    focus = null;
   });
+
+  // ── click-to-focus: an unlinked node (or edge) lights up with its connections ─────────────
+  let focus = $state<string | null>(null);
+  /** id → group, for every d2 shape/edge group in the inlined SVG (re-tagged on each render). */
+  let groups = new Map<string, Element>();
+
+  function tag() {
+    groups = new Map();
+    for (const g of host?.querySelectorAll('svg g[class]') ?? []) {
+      const id = decodeId(g.getAttribute('class') ?? '');
+      if (!id) continue;
+      g.setAttribute('data-el', id);
+      groups.set(id, g);
+    }
+  }
+
+  const within = (id: string, node: string) => id === node || id.startsWith(`${node}.`);
+  /** `a.b.c` → [a, a.b] — containers stay half-lit around a lit child, for context. */
+  const ancestors = (id: string) =>
+    id.split('.').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('.'));
+
+  function applyFocus() {
+    const root = host?.querySelector('svg');
+    if (!root) return;
+    for (const g of groups.values()) g.classList.remove('lit', 'ctx', 'focus');
+    root.classList.toggle('focusing', !!focus);
+    if (!focus) return;
+    const lit = new Set<string>();
+    const edge = parseEdgeId(focus);
+    const nodes = edge ? [edge.src, edge.dst] : [focus];
+    if (edge) lit.add(focus);
+    for (const [id] of groups) {
+      if (nodes.some((n) => within(id, n))) lit.add(id); // the node and anything inside it
+      const e = parseEdgeId(id);
+      if (!edge && e && (within(e.src, focus) || within(e.dst, focus))) {
+        lit.add(id);
+        lit.add(e.src);
+        lit.add(e.dst);
+      }
+    }
+    for (const id of lit) groups.get(id)?.classList.add('lit');
+    for (const id of lit)
+      for (const a of ancestors(id)) if (!lit.has(a)) groups.get(a)?.classList.add('ctx');
+    groups.get(focus)?.classList.add('focus');
+  }
+
+  function onStageClick(e: MouseEvent) {
+    const t = e.target as Element;
+    if (t.closest('a')) return; // linked node: let it navigate
+    const id = t.closest('[data-el]')?.getAttribute('data-el') ?? null;
+    focus = id && id !== focus ? id : null; // click again / on the background clears
+    applyFocus();
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && focus) {
+      focus = null;
+      applyFocus();
+    }
+  }
 
   /** Size the inlined SVG from its viewBox × scale; make external links open in a new tab. */
   function apply() {
@@ -26,6 +88,8 @@
     root.style.width = `${natural.w * scale}px`;
     root.style.height = `${natural.h * scale}px`;
     root.style.maxWidth = 'none';
+    tag();
+    applyFocus();
     for (const a of host?.querySelectorAll('a') ?? []) {
       const href = a.getAttribute('href') ?? a.getAttribute('xlink:href') ?? '';
       if (/^https?:\/\//.test(href)) {
@@ -82,6 +146,8 @@
   );
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <svelte:head><title>atlas — {m.title}</title></svelte:head>
 
 <a class="back" href="/diagrams">← diagrams</a>
@@ -118,16 +184,18 @@
 <div class="stage" bind:this={stage}>
   <!-- Our own d2 render: link targets are allow-listed at render time (http(s) / path / #)
        and a test asserts no script or on*= handlers in any committed SVG. -->
-  <div class="svg" bind:this={host}>{@html svg}</div>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions — mouse
+       focus aid only; Escape clears it, and links inside stay keyboard-reachable -->
+  <div class="svg" bind:this={host} onclick={onStageClick}>{@html svg}</div>
   {#if err}<pre class="err" role="alert">{err}</pre>{/if}
 </div>
 
 <footer class="meta">
-  {#if m.links?.length}
+  {#if data.links.length}
     <div>
       <h3>Links to</h3>
       <div class="chips">
-        {#each m.links as l}<a class="tag" href="/project/{l}">{l}</a>{/each}
+        {#each data.links as l}<a class="tag" href="/project/{l}">{l}</a>{/each}
       </div>
     </div>
   {/if}
@@ -139,7 +207,10 @@
       </div>
     </div>
   {/if}
-  <p class="hint">Click a node with a ↗ link icon to open its Forgejo / GitHub repo.</p>
+  <p class="hint">
+    Linked nodes open their repo or project page; click any other node to highlight its
+    connections (Esc or click again to clear).
+  </p>
 </footer>
 
 <style>
@@ -192,8 +263,26 @@
     display: block;
     margin: 0 auto;
   }
-  .svg :global(a) {
+  .svg :global(a),
+  .svg :global([data-el]) {
     cursor: pointer;
+  }
+  .svg :global([data-el]:hover > .shape),
+  .svg :global([data-el]:hover > path.connection) {
+    filter: brightness(1.25);
+  }
+  .svg :global(svg.focusing [data-el]) {
+    transition: opacity 0.15s;
+  }
+  .svg :global(svg.focusing [data-el]:not(.lit, .ctx)) {
+    opacity: 0.12;
+  }
+  .svg :global(svg.focusing [data-el].ctx) {
+    opacity: 0.45;
+  }
+  .svg :global([data-el].focus > .shape),
+  .svg :global([data-el].focus > path.connection) {
+    filter: drop-shadow(0 0 6px var(--accent, #cba6f7));
   }
   .err {
     position: sticky;
