@@ -57,7 +57,7 @@
     class="new"
     onsubmit={(e) => {
       e.preventDefault();
-      if (newOwner && nameOk) goto(`/diagrams/${newOwner}/${newName}/edit`);
+      if (newOwner && nameOk) goto(`/studio?d=${newOwner}/${newName}`);
     }}
   >
     <strong>New diagram</strong>

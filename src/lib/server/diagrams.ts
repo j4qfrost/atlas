@@ -22,13 +22,24 @@ import {
   NAMESPACES,
   ROOT,
   SEGMENT_RE,
+  listSources,
+  parseMeta,
+  publicLeaks,
   removeSource,
+  renderD2,
+  sha256,
+  renderInput,
   renderSource
 } from '../../../scripts/diagrams.mjs';
 import { currentView, findProject, loadProjects } from './data';
 import type { DiagramMeta } from '$lib/types';
+import { parseDiagnostics } from '$lib/studio/diagnostics';
+import type { Diagnostic, PreviewResult, StudioEntry } from '$lib/studio/types';
 
-export { NAMESPACES, SEGMENT_RE };
+export type { Diagnostic, PreviewResult, StudioEntry };
+export { parseDiagnostics };
+
+export { NAMESPACES, SEGMENT_RE, sha256 };
 
 const SRC_DIR = join(ROOT, 'diagrams');
 const OUT_DIR = join(ROOT, 'data', 'diagrams');
@@ -212,7 +223,13 @@ export type SaveResult =
 export async function saveDiagramSource(
   owner: string,
   name: string,
-  source: string
+  source: string,
+  /**
+   * sha256 of the source the client started from (`null` = it expected a new file). When given and
+   * the file on disk no longer matches — another tab, $EDITOR or an agent wrote it — refuse with
+   * 409 instead of silently clobbering. Omitted → last write wins (the classic editor).
+   */
+  baseSha?: string | null
 ): Promise<SaveResult> {
   assertEditable();
   assertId(owner, name);
@@ -220,6 +237,15 @@ export async function saveDiagramSource(
   if (source.length > 256 * 1024) throw error(413, 'diagram source too large');
   const { mkdir, writeFile } = await import('node:fs/promises');
   const p = safePath(SRC_DIR, owner, `${name}.d2`);
+  if (baseSha !== undefined) {
+    const current = await readDiagramSource(owner, name);
+    const currentSha = current === null ? null : sha256(current);
+    if (currentSha !== baseSha)
+      throw error(
+        409,
+        `${owner}/${name}.d2 changed on disk since you opened it — reload or overwrite`
+      );
+  }
   await mkdir(resolve(p, '..'), { recursive: true });
   await writeFile(p, source.endsWith('\n') ? source : `${source}\n`);
   const r = await renderSource(owner, name);
@@ -234,4 +260,68 @@ export async function deleteDiagram(owner: string, name: string): Promise<void> 
   assertId(owner, name);
   await rm(safePath(SRC_DIR, owner, `${name}.d2`), { force: true });
   await removeSource(owner, name);
+}
+
+// ── studio (full editor) ─────────────────────────────────────────────────────────────────────
+
+// Preview renders spawn d2 on every pause in typing; cap concurrent processes so a burst of
+// keystrokes (or several open tabs) can't fork-bomb the host.
+const MAX_PREVIEWS = 2;
+let inflight = 0;
+
+/** Render source → SVG WITHOUT writing anything (the studio's live preview). */
+export async function previewDiagram(owner: string, source: string): Promise<PreviewResult> {
+  assertEditable();
+  if (!SEGMENT_RE.test(owner) || !ownerVisible(owner))
+    throw error(400, `unknown project or namespace "${owner}"`);
+  if (source.length > 256 * 1024) throw error(413, 'diagram source too large');
+  if (inflight >= MAX_PREVIEWS) throw error(429, 'renderer busy');
+  inflight++;
+  try {
+    const linked = renderInput(owner, source);
+    const problems = [...linked.errors, ...publicLeaks(owner, source)];
+    if (problems.length) {
+      const e = problems.join('\n');
+      return { ok: false, error: e, diagnostics: parseDiagnostics(e) };
+    }
+    const r = await renderD2(linked.source, { timeoutMs: 10_000 });
+    if (!r.ok) return { ok: false, error: r.error, diagnostics: parseDiagnostics(r.error) };
+    return { ok: true, svg: r.svg, ...parseMeta(source, 'untitled'), links: linked.projects };
+  } finally {
+    inflight--;
+  }
+}
+
+/** Every editable source — including ones that never rendered — for the studio file tree. */
+export async function studioEntries(): Promise<StudioEntry[]> {
+  assertEditable();
+  const byId = new Map((await manifest()).map((e) => [`${e.project}/${e.name}`, e]));
+  return (await listSources())
+    .filter((s) => ownerVisible(s.project))
+    .map((s) => {
+      const e = byId.get(`${s.project}/${s.name}`);
+      return { project: s.project, name: s.name, title: e?.title ?? s.name, unrendered: !e };
+    })
+    .sort((a, b) => a.project.localeCompare(b.project) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Move/rename a diagram (optionally to another owner). Refuses to overwrite an existing one.
+ * Writes + renders the new path first, then removes the old, so a failure never loses the source.
+ */
+export async function renameDiagram(
+  from: { owner: string; name: string },
+  to: { owner: string; name: string }
+): Promise<SaveResult> {
+  assertEditable();
+  assertId(from.owner, from.name);
+  if (!SEGMENT_RE.test(to.owner) || !SEGMENT_RE.test(to.name)) throw error(400, 'invalid name');
+  if (from.owner === to.owner && from.name === to.name) throw error(400, 'same name');
+  const source = await readDiagramSource(from.owner, from.name);
+  if (source === null) throw error(404, 'Not found');
+  if ((await readDiagramSource(to.owner, to.name)) !== null)
+    throw error(409, `${to.owner}/${to.name} already exists`);
+  const r = await saveDiagramSource(to.owner, to.name, source);
+  await deleteDiagram(from.owner, from.name);
+  return r;
 }
