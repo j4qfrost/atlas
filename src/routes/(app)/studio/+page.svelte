@@ -364,6 +364,7 @@
   }
 
   let commitOpen = $state(false);
+  let prUrl = $state<string | null>(null);
   let commitMsg = $state('');
   let committing = $state(false);
   function openCommit() {
@@ -381,7 +382,11 @@
       });
       const j = r.ok ? await r.json() : { ok: false, error: `${r.status} ${await r.text()}` };
       if (j.ok) {
-        notify(`committed ${j.sha} on ${git.branch}`);
+        if (j.pushError) notify(`committed ${j.sha} locally, but publishing failed: ${j.pushError}`, 'err');
+        else if (j.prUrl) {
+          prUrl = j.prUrl;
+          notify(`committed ${j.sha} and pushed — merge the PR to publish`);
+        } else notify(`committed ${j.sha} on ${git.branch}`);
         commitOpen = false;
         commitMsg = '';
         diff = null;
@@ -482,6 +487,7 @@
     <span class="branch" class:prot={git.protectedBranch} title={git.protectedBranch ? 'default branch — commits are disabled; branch first' : 'current branch'}>
       ⎇ {git.branch}
     </span>
+    {#if prUrl}<a class="btn sm ghost" href={prUrl} target="_blank" rel="noopener">Open PR ↗</a>{/if}
     <button class="btn" type="button" disabled={!git.files.length} onclick={openCommit}>
       Commit{git.files.length ? ` (${git.files.length})` : ''}
     </button>
@@ -684,10 +690,14 @@
         {#each git.files as f}<li><span class="gst g-{statusLabel(f.code)}">{statusLabel(f.code)}</span> {f.path}</li>{/each}
       </ul>
       <textarea bind:value={commitMsg} rows="4" aria-label="commit message"></textarea>
-      <p class="hint">Commits only <code>diagrams/</code>, <code>data/diagrams/</code> and <code>data/diagrams.json</code>. Never pushes.</p>
+      {#if git.push}
+        <p class="hint">Commits only <code>diagrams/</code>, <code>data/diagrams/</code> and <code>data/diagrams.json</code>, pushes <code>{git.branch}</code> and opens (or updates) a PR into <code>{git.push.base}</code>. Merging the PR publishes the change.</p>
+      {:else}
+        <p class="hint">Commits only <code>diagrams/</code>, <code>data/diagrams/</code> and <code>data/diagrams.json</code>. Never pushes.</p>
+      {/if}
       <div class="row">
         <button class="btn" type="button" onclick={() => (commitOpen = false)}>Cancel</button>
-        <button class="btn primary" type="submit" disabled={committing || git.protectedBranch || !commitMsg.trim()}>{committing ? 'Committing…' : 'Commit'}</button>
+        <button class="btn primary" type="submit" disabled={committing || git.protectedBranch || !commitMsg.trim()}>{committing ? 'Committing…' : git.push ? 'Commit & push' : 'Commit'}</button>
       </div>
     </form>
   </div>

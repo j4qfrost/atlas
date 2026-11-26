@@ -1,8 +1,18 @@
-// Global request gate. When ATLAS_BASIC_PASSWORD is set, every request must carry valid HTTP
-// Basic Auth credentials; otherwise the app is open (local/tailnet-internal use). Credentials are
-// read from the environment per request — never committed.
+// Global request gate.
+//
+// 1. Optional HTTP Basic Auth (ATLAS_BASIC_PASSWORD) — a shared password in front of everything
+//    except the public share cards. Unchanged.
+// 2. OAuth mode (ATLAS_AUTH_SECRET set): ONE instance serves both audiences. The view is decided
+//    per request — signed in with an allowlisted Forgejo/GitHub/Discord account → 'internal'
+//    (every project, workspace, studio); anyone else → 'public'. The allowlist is re-checked on
+//    every request, so removing someone takes effect immediately. Without a secret the instance
+//    keeps the old per-process ATLAS_VIEW behavior.
 
 import { checkBasicAuth } from '$lib/server/auth';
+import { currentView } from '$lib/server/data';
+import { SESSION_COOKIE, authEnabled, authSecret, isAllowed, type User } from '$lib/server/oauth';
+import { requestContext } from '$lib/server/requestView';
+import { unseal } from '$lib/server/session';
 import type { Handle } from '@sveltejs/kit';
 
 // Realm is sent verbatim in the WWW-Authenticate header, which must be Latin-1 — keep it ASCII.
@@ -28,5 +38,31 @@ export const handle: Handle = async ({ event, resolve }) => {
       });
     }
   }
-  return resolve(event);
+
+  if (!authEnabled()) {
+    event.locals.user = null;
+    event.locals.view = currentView();
+    return resolve(event);
+  }
+
+  const secret = authSecret() as string;
+  const user = unseal<User>(secret, 'session', event.cookies.get(SESSION_COOKIE));
+  event.locals.user = user;
+  const view = user && isAllowed(user) ? 'internal' : 'public';
+  event.locals.view = view;
+
+  const res = await requestContext.run({ view }, () => resolve(event));
+  // Pages differ by who's asking: never let a shared cache serve one viewer's page to another.
+  try {
+    if (!res.headers.has('cache-control') || view === 'internal')
+      res.headers.set('cache-control', 'private, no-store');
+    res.headers.append('vary', 'cookie');
+    return res;
+  } catch {
+    // proxied fetch() responses have immutable headers — copy once
+    const out = new Response(res.body, res);
+    out.headers.set('cache-control', 'private, no-store');
+    out.headers.append('vary', 'cookie');
+    return out;
+  }
 };
