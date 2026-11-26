@@ -86,14 +86,23 @@ diagrams/<owner>/<name>.d2        source (committed) — leading `# title:` / `#
   `ideas` never render publicly. The build fails if any of these rules is broken.
 - **Hot reload:** under `pnpm dev`, saving a `.d2` re-renders it (~100ms) and swaps it in place
   over HMR. A syntax error overlays d2's `line:col` diagnostics on the last good render.
-- **Editor:** `/diagrams/<owner>/<name>/edit` (or **New diagram** in the gallery, with starter
-  templates for projects, `ideas`, and `portfolio`). It has a source pane and a live preview,
-  autosaves, renders on save, and supports Delete. Available in the **internal** view under
-  `pnpm dev`, or on a running instance with `ATLAS_DIAGRAMS_EDIT=1`. Set that only on an
-  instance that runs from the git checkout (the snowman `node build` on :5801), so saves land in
-  the working tree for you to commit. That instance also needs `d2` on its PATH (or
-  `ATLAS_D2_BIN`). Leave it off on the Hetzner containers, which have no volume, so edits would
-  be lost.
+- **Studio:** `/studio` is the full web editor (**Studio** in the nav, **edit ✎** on any diagram,
+  or **New diagram** in the gallery; the old `/diagrams/<owner>/<name>/edit` URLs redirect here).
+  It is a full-screen app with a filterable file tree (git status per file), tabs that keep their
+  own undo history, a CodeMirror editor with D2 highlighting, autocomplete (keywords, shapes,
+  `style.*`, and project names after `link: repo:`), inline error markers at d2's `line:col`, and a
+  live preview that renders as you type **without writing anything**. In the preview, drag pans,
+  the wheel zooms, clicking a node or edge jumps the cursor to its declaration, and the cursor's
+  shape is outlined. **Save** (⌘S, optional autosave) writes the `.d2` plus its SVG and refuses
+  with a conflict banner if the file changed on disk since you opened it. Rename/move, duplicate,
+  delete, a per-file diff against `HEAD`, and **Commit** are built in. Commit stages and commits
+  only `diagrams/`, `data/diagrams/` and `data/diagrams.json`, refuses on `main`/`master`, takes
+  the `atlas` forge-lock (and refuses while another agent holds it), and never pushes.
+  Available in the **internal** view under `pnpm dev`, or on a running instance with
+  `ATLAS_DIAGRAMS_EDIT=1`. Set that only on an instance that runs from the git checkout (the
+  snowman `node build` on :5801), so saves land in the working tree. That instance also needs `d2`
+  on its PATH (or `ATLAS_D2_BIN`). Leave it off on the Hetzner containers, which have no volume, so
+  edits would be lost.
 - **Bulk checks:** `node scripts/diagrams.mjs --validate diagrams/<owner>/*.d2` checks paths,
   links, leaks and d2 compilation without writing anything, so it is safe to run in parallel.
   `pnpm diagrams` renders whatever is stale. `pnpm diagrams:check` and the vitest gate fail CI

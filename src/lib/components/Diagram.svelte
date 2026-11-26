@@ -67,7 +67,7 @@
       {#if liveCaption ?? caption}<span class="cap"><Caption text={liveCaption ?? caption} /></span>{/if}
       <span class="actions">
         {#if links.length}<span class="nlinks" title={links.join(', ')}>↗ {links.length}</span>{/if}
-        {#if editable}<a class="edit" href="/diagrams/{project}/{name}/edit">edit ✎</a>{/if}
+        {#if editable}<a class="edit" href="/studio?d={project}/{name}">edit ✎</a>{/if}
       </span>
     </figcaption>
   {/if}

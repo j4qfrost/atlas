@@ -109,7 +109,7 @@
     <button class="btn" type="button" onclick={() => zoom(1.25)} aria-label="zoom in">+</button>
     <button class="btn" type="button" onclick={fit}>Fit</button>
     <button class="btn" type="button" onclick={() => (scale = 1)}>1:1</button>
-    {#if data.editable}<a class="btn" href="/diagrams/{m.project}/{m.name}/edit">Edit ✎</a>{/if}
+    {#if data.editable}<a class="btn" href="/studio?d={m.project}/{m.name}">Edit ✎</a>{/if}
   </div>
 </header>
 

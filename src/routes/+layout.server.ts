@@ -7,5 +7,7 @@ export const load = async () => ({
   // drives the public-facing Reports nav entry — hidden when nothing is published
   hasPublicReports: (await publicReports()).length > 0,
   // Diagrams nav entry — shown when any diagram is visible in this view (or in the dev editor)
-  hasDiagrams: editorEnabled() || (await listDiagrams()).length > 0
+  hasDiagrams: editorEnabled() || (await listDiagrams()).length > 0,
+  // Studio nav entry + edit affordances (internal view and pnpm dev / ATLAS_DIAGRAMS_EDIT=1)
+  editor: editorEnabled()
 });
