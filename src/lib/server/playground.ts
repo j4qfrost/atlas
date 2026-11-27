@@ -12,16 +12,17 @@
 // Assets reach the box like the public resume: built on snowman (scripts/playground-assets.mjs),
 // synced by forge's atlas-sync-private into ATLAS_PUBLIC_DIR/d2.
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliDecompress, gunzip } from 'node:zlib';
 import { PINNED, readPins } from '../../../scripts/playground-assets.mjs';
+import { toBase64 } from '../bytes.js';
+import { readJson, sha256 } from './fsx.js';
 
 const unbr = promisify(brotliDecompress);
 const ungz = promisify(gunzip);
-const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 export interface PlaygroundAssets {
   version: string;
@@ -63,15 +64,15 @@ async function verify(): Promise<PlaygroundAssets | null> {
     const d = dir();
     const pins = readPins(await readFile(pinsPath(), 'utf8'));
     const want = pins.get(PINNED.wasm);
-    const manifest = JSON.parse(await readFile(join(d, 'manifest.json'), 'utf8'));
+    const manifest = await readJson(join(d, 'manifest.json'));
     if (!want || manifest.wasm !== want) throw new Error('manifest does not match the pinned wasm');
     const wasmExec = await readFile(join(d, 'wasm_exec.js'));
-    if (sha(wasmExec) !== pins.get(PINNED.wasmExec)) throw new Error('wasm_exec.js not pinned');
-    if (sha(await readFile(join(d, 'd2.wasm'))) !== want) throw new Error('d2.wasm not pinned');
+    if (sha256(wasmExec) !== pins.get(PINNED.wasmExec)) throw new Error('wasm_exec.js not pinned');
+    if (sha256(await readFile(join(d, 'd2.wasm'))) !== want) throw new Error('d2.wasm not pinned');
     const encoded = async (file: string, decode: (b: Buffer) => Promise<Buffer>) => {
       try {
         const b = await readFile(join(d, file));
-        return sha(await decode(b)) === want ? b : null;
+        return sha256(await decode(b)) === want ? b : null;
       } catch {
         return null;
       }
@@ -208,8 +209,6 @@ addEventListener('message', (e) => {
 });
 `;
 
-const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
-
 /**
  * The renderer document + the CSP it must be served with. `wasmUrl` is absolute: the worker runs
  * at a blob: URL, where a relative path wouldn't resolve.
@@ -227,8 +226,8 @@ export function frameDocument(origin: string, wasmUrl: string, wasmExec: string)
 </style></head>
 <body><div id="stage"></div>
 <script type="application/json" id="cfg">${cfg}</script>
-<script type="application/octet-stream" id="wasm-exec">${b64(wasmExec)}</script>
-<script type="application/octet-stream" id="glue">${b64(WORKER_GLUE)}</script>
+<script type="application/octet-stream" id="wasm-exec">${toBase64(wasmExec)}</script>
+<script type="application/octet-stream" id="glue">${toBase64(WORKER_GLUE)}</script>
 <script nonce="${nonce}">${FRAME_MAIN}</script>
 </body></html>`;
   const csp = [

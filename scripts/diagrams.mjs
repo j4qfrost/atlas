@@ -11,11 +11,12 @@
 // records each source's sha256 and a test fails when a source changed without a re-render.
 
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readJson, readJsonSync, sha256 } from '../src/lib/server/fsx.js';
+import { isMain } from './cli.mjs';
 import { ENGINES, pickLayout, pinnedEngine, scoreSvg } from './untangle.mjs';
 
 // The atlas root. From the CLI / vite plugin this file sits in scripts/; once the SvelteKit server
@@ -58,13 +59,14 @@ export const NAMESPACES = {
 const DEFAULT_THEME = '200';
 const D2_BIN = process.env.ATLAS_D2_BIN ?? 'd2';
 
-export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+export { sha256 };
+
+const snapshot = () => readJsonSync(join(root(), 'data', 'projects.json'));
 
 /** name → { forgejo, github } from the synced snapshot (data/projects.json). */
 export function projectRepos() {
   try {
-    const projects = JSON.parse(readFileSync(join(root(), 'data', 'projects.json'), 'utf8'));
-    return new Map(projects.map((p) => [p.name, p.repo]));
+    return new Map(snapshot().map((p) => [p.name, p.repo]));
   } catch {
     return new Map();
   }
@@ -73,7 +75,7 @@ export function projectRepos() {
 /** name → visibility ('public' | 'internal') from the synced snapshot. */
 export function projectVisibility() {
   try {
-    const projects = JSON.parse(readFileSync(join(root(), 'data', 'projects.json'), 'utf8'));
+    const projects = snapshot();
     // A fork of someone else's PUBLIC upstream (GitHub remote not under the portfolio owner,
     // e.g. chicory → chicory-dart/chicory) is public knowledge even though atlas keeps the fork
     // itself internal: it may be named, and linked via github:, on public diagrams.
@@ -328,13 +330,7 @@ export async function renderBest(source, opts = {}) {
 /** Below this many crossings the default layout is kept without trying alternatives. */
 const UNTANGLE_FROM = 2;
 
-export async function readManifest() {
-  try {
-    return JSON.parse(await readFile(manifestFile(), 'utf8'));
-  } catch {
-    return [];
-  }
-}
+export const readManifest = () => readJson(manifestFile(), []);
 
 async function writeManifest(entries) {
   entries.sort((a, b) => a.project.localeCompare(b.project) || a.name.localeCompare(b.name));
@@ -620,6 +616,6 @@ async function main(argv) {
   if (failed) process.exit(1);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   await main(process.argv.slice(2));
 }

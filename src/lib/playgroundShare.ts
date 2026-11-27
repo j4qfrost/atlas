@@ -2,6 +2,8 @@
 // browsers never send to the server — atlas stores nothing and never sees a shared diagram.
 // deflate-raw + base64url keeps typical diagrams to a few hundred characters.
 
+import { fromBase64, fromUtf8, toBase64, utf8 } from './bytes.js';
+
 export const MAX_SOURCE = 64 * 1024;
 
 /** Run `bytes` through a (de)compression stream, aborting once the output passes `limit`. */
@@ -39,20 +41,9 @@ async function pipe(
   return out;
 }
 
-function toB64Url(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-const fromB64Url = (s: string) =>
-  Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-
 export async function encodeShare(source: string): Promise<string> {
-  const packed = await pipe(new TextEncoder().encode(source), new CompressionStream('deflate-raw'));
-  return toB64Url(packed as Uint8Array);
+  const packed = await pipe(utf8(source), new CompressionStream('deflate-raw'));
+  return toBase64(packed as Uint8Array, { url: true });
 }
 
 /** The source in a `#d2=` fragment, or null when absent / malformed / oversized. */
@@ -60,9 +51,9 @@ export async function decodeShare(hash: string): Promise<string | null> {
   const m = /^#?d2=([A-Za-z0-9_-]{1,200000})$/.exec(hash);
   if (!m) return null;
   try {
-    const bytes = await pipe(fromB64Url(m[1]), new DecompressionStream('deflate-raw'), MAX_SOURCE);
+    const bytes = await pipe(fromBase64(m[1]), new DecompressionStream('deflate-raw'), MAX_SOURCE);
     if (!bytes) return null;
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return fromUtf8(bytes, { fatal: true });
   } catch {
     return null;
   }

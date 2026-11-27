@@ -9,7 +9,11 @@
 // otherwise the alternative engine must cut crossings by ≥ MIN_GAIN (relative) AND ≥ 2 absolute
 // before it replaces dagre — a marginal gain isn't worth the visual churn of a re-layout.
 //
-// Pure ESM + no deps, like diagrams.mjs, so the CLI, vitest and the render pipeline share it.
+// Pure ESM + no deps (beyond atlas's own src/lib/d2id.js), like diagrams.mjs, so the CLI, vitest and the render pipeline share it.
+
+import { decodeId } from '../src/lib/d2id.js';
+
+export { decodeId };
 
 export const ENGINES = ['dagre', 'elk'];
 export const MIN_GAIN = 0.25;
@@ -24,24 +28,6 @@ const B64_CLASS_RE = /<g class="([A-Za-z0-9+/=]{4,})">/g;
 // Top-level edges are "(a -> b)[0]"; edges between siblings are scoped to their container:
 // "ws.(agent -> llm)[0]" (ends then resolve to ws.agent / ws.llm).
 const EDGE_ID_RE = /^(?:(.+)\.)?\((.+?) (?:->|<-|<->|--) (.+?)\)\[\d+\]$/;
-
-/** Decode d2's base64 element ids; returns null for classes that aren't ids. */
-export function decodeId(cls) {
-  try {
-    const s = Buffer.from(cls, 'base64').toString('utf8');
-    // Real ids round-trip and are printable; random-looking class names (fill-B1 …) don't.
-    if (Buffer.from(s, 'utf8').toString('base64') !== cls || /[^\x20-\x7e]/.test(s)) return null;
-    // d2 base64-encodes the HTML-escaped id: "(a -&gt; b)[0]".
-    return s
-      .replace(/&gt;/g, '>')
-      .replace(/&lt;/g, '<')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/&amp;/g, '&');
-  } catch {
-    return null;
-  }
-}
 
 /** Flatten an SVG path (M/L/C absolute — what d2 emits) into a polyline. */
 export function flattenPath(d, samples = 8) {

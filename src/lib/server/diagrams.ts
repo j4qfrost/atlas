@@ -34,6 +34,7 @@ import {
 } from '../../../scripts/diagrams.mjs';
 import { atLeast, type Level } from './access';
 import { currentAccess, loadProjects, projectLevel } from './data';
+import { readJson } from './fsx.js';
 import { ensureStudioRoot, pushMode } from './studioRoot';
 import type { DiagramMeta } from '$lib/types';
 import { publicSource, strayComments } from '$lib/diagramSource';
@@ -126,12 +127,7 @@ async function manifest(): Promise<DiagramMeta[]> {
     readRoot() === PUBLISHED_ROOT &&
     (PUBLISHED_ROOT !== ROOT || process.env.ATLAS_DIAGRAMS_EDIT !== '1');
   if (publishedCache && cacheable) return publishedCache;
-  let entries: DiagramMeta[];
-  try {
-    entries = JSON.parse(await readFile(manifestPath(), 'utf8')) as DiagramMeta[];
-  } catch {
-    entries = [];
-  }
+  const entries: DiagramMeta[] = await readJson(manifestPath(), []);
   if (cacheable) publishedCache = entries;
   return entries;
 }

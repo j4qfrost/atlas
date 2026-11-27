@@ -10,13 +10,11 @@
 // to the box, where /resume serves it as a static file. The box never calls tsuzuki for it.
 
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+import { join, resolve } from 'node:path';
+import { readJsonSync, sha256, writeAtomicSync } from '../src/lib/server/fsx.js';
+import { ROOT, arg, isMain } from './cli.mjs';
 
 /** Header contact lines sit between the `# Name` H1 and the first `## ` H2. */
 function headerBounds(lines) {
@@ -76,22 +74,16 @@ export function verifyText(text, policy, { internalNames = [], location = null }
 
 /** Internal (non-public) project names from the atlas snapshot; generic words excluded. */
 export function internalProjectNames() {
-  const all = JSON.parse(readFileSync(join(ROOT, 'data', 'projects.json'), 'utf8'));
-  return all
+  return readJsonSync(join(ROOT, 'data', 'projects.json'))
     .filter((p) => p.visibility !== 'public')
     .map((p) => p.name)
     .filter((n) => !['notes', 'forge'].includes(n));
 }
 
-function arg(name, fallback) {
-  const i = process.argv.indexOf(`--${name}`);
-  return i > 0 ? process.argv[i + 1] : fallback;
-}
-
 function main() {
   const tsuzuki = resolve(arg('tsuzuki', join(ROOT, '..', 'tsuzuki')));
   const out = resolve(arg('out', join(ROOT, 'public', 'resume')));
-  const policy = JSON.parse(readFileSync(join(ROOT, 'resume.public.json'), 'utf8'));
+  const policy = readJsonSync(join(ROOT, 'resume.public.json'));
   const source = readFileSync(join(tsuzuki, 'assets', 'resumes', 'resume-master.md'), 'utf8');
 
   const { md, location } = redactHeader(source, policy);
@@ -112,7 +104,7 @@ function main() {
       ],
       { cwd: tsuzuki, stdio: ['ignore', 'ignore', 'inherit'] }
     );
-    const manifest = JSON.parse(readFileSync(join(tmp, 'out', 'resumes-manifest.json'), 'utf8'));
+    const manifest = readJsonSync(join(tmp, 'out', 'resumes-manifest.json'));
     const entry = manifest.resumes[0];
     const pdfPath = join(tmp, 'out', entry.pdf);
     const text = execFileSync('pdftotext', ['-q', pdfPath, '-'], { encoding: 'utf8' });
@@ -124,26 +116,24 @@ function main() {
     }
 
     const pdf = readFileSync(pdfPath);
-    mkdirSync(out, { recursive: true });
-    // write-then-rename so the box never syncs a half-written file
-    writeFileSync(join(out, 'resume.pdf.tmp'), pdf);
-    renameSync(join(out, 'resume.pdf.tmp'), join(out, 'resume.pdf'));
+    // atomic, PDF before its metadata: the box never syncs a half-written or unvouched file
+    writeAtomicSync(join(out, 'resume.pdf'), pdf);
     const meta = {
       name: md.match(/^# (.+)$/m)?.[1] ?? 'Resume',
       generatedAt: manifest.generated_at,
       bytes: pdf.length,
-      sha256: createHash('sha256').update(pdf).digest('hex'),
+      sha256: sha256(pdf),
       pages: Number(
         execFileSync('pdfinfo', [join(out, 'resume.pdf')], { encoding: 'utf8' }).match(
           /Pages:\s+(\d+)/
         )?.[1] ?? 0
       )
     };
-    writeFileSync(join(out, 'resume.json'), `${JSON.stringify(meta, null, 2)}\n`);
+    writeAtomicSync(join(out, 'resume.json'), `${JSON.stringify(meta, null, 2)}\n`);
     console.log(`public resume → ${out}/resume.pdf (${meta.bytes} B, ${meta.pages} pages)`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

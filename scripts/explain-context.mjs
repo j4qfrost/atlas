@@ -14,9 +14,9 @@
 // root (realpath), size-capped, secret-shaped lines redacted. The retrieved text is DATA for the
 // model and is quoted as such; citations come from here, never from the model.
 
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import { sha256 } from '../src/lib/server/fsx.js';
 import { trackedPaths } from './git-index.mjs';
 
 export const WORKSPACE = resolve(
@@ -311,9 +311,7 @@ export function gatherContext(desc, { root = WORKSPACE } = {}) {
     if (coverage === 'none' && snippets.length > before) coverage = 'mention';
   }
 
-  const sourceHash = createHash('sha256')
-    .update(JSON.stringify(snippets.map((s) => [s.repo, s.path, s.text])))
-    .digest('hex')
-    .slice(0, 16);
+  const key = JSON.stringify(snippets.map((s) => [s.repo, s.path, s.text]));
+  const sourceHash = sha256(key).slice(0, 16);
   return { repo: desc.repo, snippets, sourceHash, coverage, terms: ts };
 }

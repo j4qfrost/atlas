@@ -1,32 +1,10 @@
 // Map between a rendered d2 SVG and its source, without a d2 parser in the browser.
 //
-// d2 tags every shape/edge group with `class="<base64 of its absolute id>"`, e.g.
-//   grp.inner        → <g class="Z3JwLmlubmVy">
-//   (x -> grp.inner)[0] → <g class="KHggLSZndDsgZ3JwLmlubmVyKVswXQ==">  (id HTML-escaped first)
-// so a click resolves to an id; findDeclaration() then walks the source's brace nesting to the
-// line that declares it. Heuristic but deterministic — good enough to jump the cursor.
+// d2 tags every shape/edge group with its base64 id (codec in ../d2id.js), so a click resolves
+// to an id; findDeclaration() then walks the source's brace nesting to the line that declares
+// it. Heuristic but deterministic — good enough to jump the cursor.
 
-const ENTITIES: Record<string, string> = {
-  '&gt;': '>',
-  '&lt;': '<',
-  '&amp;': '&',
-  '&quot;': '"',
-  '&#39;': "'"
-};
-
-/** Decode a d2 SVG class token to its element id, or null if it isn't one. */
-export function decodeId(cls: string): string | null {
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cls) || cls.length < 2) return null;
-  try {
-    const bin = atob(cls);
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    const s = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    if (!/^[\x20-\x7e -￿]+$/.test(s)) return null;
-    return s.replace(/&(gt|lt|amp|quot|#39);/g, (m) => ENTITIES[m] ?? m);
-  } catch {
-    return null;
-  }
-}
+export { decodeId, encodeId } from '../d2id.js';
 
 export interface Edge {
   src: string;
@@ -184,11 +162,4 @@ export function idAtLine(source: string, line: number): string | null {
   )
     return null;
   return [...prefix, ...splitPath(key)].join('.');
-}
-
-/** Encode an id the way d2 names its SVG groups (HTML-escape, then base64). */
-export function encodeId(id: string): string {
-  const html = id.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const bytes = new TextEncoder().encode(html);
-  return btoa(String.fromCharCode(...bytes));
 }
