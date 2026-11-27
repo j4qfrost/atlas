@@ -36,6 +36,7 @@ import { atLeast, type Level } from './access';
 import { currentAccess, loadProjects, projectLevel } from './data';
 import { ensureStudioRoot, pushMode } from './studioRoot';
 import type { DiagramMeta } from '$lib/types';
+import { publicSource, strayComments } from '$lib/diagramSource';
 import { parseDiagnostics } from '$lib/studio/diagnostics';
 import type { Diagnostic, PreviewResult, StudioEntry } from '$lib/studio/types';
 
@@ -183,6 +184,22 @@ export async function readVisibleSource(owner: string, name: string): Promise<st
   } catch {
     throw error(404, 'Not found');
   }
+}
+
+/**
+ * The shareable source (viewer "Source" panel, `<name>.d2` download): {@link readVisibleSource}
+ * with every author comment stripped (see $lib/diagramSource). Fails closed: if anything
+ * comment-like survives, or a public owner's stripped source would trip the leak gate, it 404s
+ * rather than serve it — the rendered SVG stays available either way.
+ */
+export async function readShareableSource(owner: string, name: string): Promise<string> {
+  const out = publicSource(await readVisibleSource(owner, name));
+  const problems = [...strayComments(out), ...publicLeaks(owner, out)];
+  if (problems.length) {
+    console.error(`[diagrams] withheld source of ${owner}/${name}: ${problems.join('; ')}`);
+    throw error(404, 'Not found');
+  }
+  return out;
 }
 
 /** Owners the viewer can create diagrams under (write access), namespaces first. */

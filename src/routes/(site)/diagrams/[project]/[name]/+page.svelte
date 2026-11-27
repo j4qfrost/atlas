@@ -18,7 +18,41 @@
   $effect(() => {
     svg = data.svg; // navigating between diagrams
     focus = null;
+    source = null;
+    showSource = false;
   });
+
+  // ── source panel: the shareable .d2 (author comments stripped server-side) ────────────────
+  let showSource = $state(false);
+  let source = $state<string | null>(null);
+  let sourceErr = $state<string | null>(null);
+  let copied = $state<string | null>(null);
+  const base = $derived(`/diagrams/${m.project}/${m.name}`);
+
+  async function toggleSource() {
+    showSource = !showSource;
+    if (!showSource || source !== null) return;
+    sourceErr = null;
+    try {
+      const r = await fetch(`${base}.d2`);
+      if (!r.ok) throw new Error(r.status === 429 ? 'slow down' : `source unavailable (${r.status})`);
+      source = await r.text();
+    } catch (e) {
+      sourceErr = e instanceof Error ? e.message : 'source unavailable';
+    }
+  }
+
+  async function copy(what: 'source' | 'embed') {
+    const text =
+      what === 'source'
+        ? (source ?? '')
+        : `[![${m.title}](${location.origin}${base}.svg)](${location.origin}${base})`;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = what;
+      setTimeout(() => (copied = null), 1500);
+    } catch {}
+  }
 
   // ── click-to-focus: an unlinked node (or edge) lights up with its connections ─────────────
   let focus = $state<string | null>(null);
@@ -225,6 +259,13 @@
     <button class="btn" type="button" onclick={() => zoom(1.25)} aria-label="zoom in">+</button>
     <button class="btn" type="button" onclick={fit}>Fit</button>
     <button class="btn" type="button" onclick={() => (scale = 1)}>1:1</button>
+    <button class="btn" type="button" aria-expanded={showSource} onclick={toggleSource}>Source</button>
+    <a class="btn" href="{base}.svg" download="{m.project}-{m.name}.svg">SVG ↓</a>
+    {#if data.embeddable}
+      <button class="btn" type="button" onclick={() => copy('embed')} title="Markdown image link for a README or blog post">
+        {copied === 'embed' ? 'Copied' : 'Embed'}
+      </button>
+    {/if}
     {#if data.editable}<a class="btn" href="/studio?d={m.project}/{m.name}">Edit ✎</a>{/if}
   </div>
 </header>
@@ -239,6 +280,25 @@
   <div class="svg" bind:this={host} onclick={onStageClick} oncontextmenu={onContextMenu}>{@html svg}</div>
   {#if err}<pre class="err" role="alert">{err}</pre>{/if}
 </div>
+
+{#if showSource}
+  <section class="source" aria-label="D2 source">
+    <div class="source-bar">
+      <span>{m.name}.d2 · <a href="https://d2lang.com" target="_blank" rel="noreferrer">D2</a> source</span>
+      <span>
+        {#if source}<button class="btn" type="button" onclick={() => copy('source')}>{copied === 'source' ? 'Copied' : 'Copy'}</button>{/if}
+        <a class="btn" href="{base}.d2?download">Download .d2</a>
+      </span>
+    </div>
+    {#if sourceErr}
+      <p class="err" role="alert">{sourceErr}</p>
+    {:else if source === null}
+      <p class="hint">Loading…</p>
+    {:else}
+      <pre><code>{source}</code></pre>
+    {/if}
+  </section>
+{/if}
 
 {#if menu}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -309,6 +369,39 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
+  }
+  .source {
+    margin-top: 0.8rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .source-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.7rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .source-bar span:last-child {
+    display: flex;
+    gap: 0.35rem;
+  }
+  .source pre {
+    margin: 0;
+    padding: 0.8rem 1rem;
+    max-height: 60vh;
+    overflow: auto;
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+  .source .err,
+  .source .hint {
+    padding: 0.6rem 0.8rem;
+    margin: 0;
   }
   .pct {
     min-width: 3.2rem;

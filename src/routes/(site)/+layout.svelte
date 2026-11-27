@@ -7,7 +7,9 @@
   const nav = $derived([
     { href: '/', label: 'Projects' },
     { href: '/groups', label: 'Groups' },
+    { href: '/map', label: 'Map' },
     ...(data.hasDiagrams ? [{ href: '/diagrams', label: 'Diagrams' }] : []),
+    ...(data.hasPlayground ? [{ href: '/playground', label: 'Playground' }] : []),
     ...(data.editor ? [{ href: '/studio', label: 'Studio' }] : []),
     ...(data.view === 'internal'
       ? [
@@ -17,7 +19,9 @@
         ]
       : data.hasPublicReports
         ? [{ href: '/reports', label: 'Reports' }]
-        : [])
+        : []),
+    // internal keeps the full /resumes set above; everyone else gets the curated public one
+    ...(data.view !== 'internal' && data.hasPublicResume ? [{ href: '/resume', label: 'Resume' }] : [])
   ]);
 </script>
 

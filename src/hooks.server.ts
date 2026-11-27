@@ -14,8 +14,33 @@ import { Access } from '$lib/server/access';
 import { authEnabled } from '$lib/server/oauth';
 import { requestContext } from '$lib/server/requestView';
 import { studioCheckoutFor } from '$lib/server/studioRoot';
+import { applySecurityHeaders } from '$lib/server/securityHeaders';
 import { resolveViewer, userKey } from '$lib/server/viewer';
 import type { Handle } from '@sveltejs/kit';
+
+/**
+ * Last touch on every response: hardening headers (securityHeaders.ts), plus the OAuth-mode cache
+ * rules (`noStore` → `private, no-store`; `vary` → `Vary: cookie`) so a shared cache never serves
+ * one viewer's page to another. Proxied fetch() responses have immutable headers; copied once.
+ */
+function finish(
+  res: Response,
+  pathname: string,
+  https: boolean,
+  cache: { noStore: boolean; vary: boolean }
+): Response {
+  const apply = (r: Response) => {
+    applySecurityHeaders(r, pathname, https);
+    if (cache.noStore) r.headers.set('cache-control', 'private, no-store');
+    if (cache.vary) r.headers.append('vary', 'cookie');
+    return r;
+  };
+  try {
+    return apply(res);
+  } catch {
+    return apply(new Response(res.body, res));
+  }
+}
 
 // Realm is sent verbatim in the WWW-Authenticate header, which must be Latin-1 — keep it ASCII.
 const REALM = 'atlas - enter the shared password';
@@ -30,6 +55,7 @@ function isPublicShareGet(method: string, pathname: string): boolean {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
+  const https = event.url.protocol === 'https:';
   const pass = process.env.ATLAS_BASIC_PASSWORD;
   if (pass && !isPublicShareGet(event.request.method, event.url.pathname)) {
     const user = process.env.ATLAS_BASIC_USER ?? 'guest';
@@ -46,10 +72,13 @@ export const handle: Handle = async ({ event, resolve }) => {
     event.locals.user = null;
     event.locals.view = view;
     event.locals.access = view === 'internal' ? Access.siteAdmin(false) : Access.anonymous();
-    return requestContext.run({ view, access: event.locals.access }, () => resolve(event));
+    const res = await requestContext.run({ view, access: event.locals.access }, () =>
+      resolve(event)
+    );
+    return finish(res, event.url.pathname, https, { noStore: false, vary: false });
   }
 
-  const { user, access } = await resolveViewer(event.cookies, event.url.protocol === 'https:');
+  const { user, access } = await resolveViewer(event.cookies, https);
   event.locals.user = user;
   event.locals.access = access;
   // 'internal' = sees everything (site admin, or admin on the namespace repo — the owner)
@@ -62,16 +91,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   const res = await requestContext.run(ctx, () => resolve(event));
   // Pages differ by who's asking: never let a shared cache serve one viewer's page to another.
-  try {
-    if (!res.headers.has('cache-control') || access.signedIn)
-      res.headers.set('cache-control', 'private, no-store');
-    res.headers.append('vary', 'cookie');
-    return res;
-  } catch {
-    // proxied fetch() responses have immutable headers — copy once
-    const out = new Response(res.body, res);
-    out.headers.set('cache-control', 'private, no-store');
-    out.headers.append('vary', 'cookie');
-    return out;
-  }
+  const noStore = !res.headers.has('cache-control') || access.signedIn;
+  return finish(res, event.url.pathname, https, { noStore, vary: true });
 };

@@ -185,7 +185,10 @@ push to `main` rebuilds and recreates it (`.forgejo/workflows/ci.yml` → `deplo
 permissions**, resolved per request with the viewer's own token. The full model is in
 [`docs/ACCESS.md`](docs/ACCESS.md).
 
-- **Public:** anonymous visitors get the public portfolio.
+- **Public:** anonymous visitors get the public portfolio: projects, groups, the `/map`
+  constellation, public diagrams with their D2 source, and published reports. Every route an
+  anonymous visitor can reach, its downstream cost and its guard are listed in
+  [`docs/PUBLIC-SURFACE.md`](docs/PUBLIC-SURFACE.md).
 - **Forgejo accounts:** a signed-in account sees every project whose repo it can read on Forgejo,
   whether it owns the repo, is a collaborator, or is on an org team. It can edit diagrams in the
   studio for every repo it can write. Grant access by adding collaborators or org teams on

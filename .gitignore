@@ -21,3 +21,6 @@ vite.config.js.timestamp-*
 
 # vendored D2.js build output (see vendor/d2js/README.md; reproducible from SHA256SUMS)
 /vendor/d2js/dist
+
+# built public artefacts (scripts/public-resume.mjs), synced to the box, never committed
+/public/
