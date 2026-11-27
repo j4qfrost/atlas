@@ -6,11 +6,16 @@ import {
   isProviderId,
   safeReturnTo
 } from '$lib/server/oauth';
+import { RateLimiter, enforce } from '$lib/server/rateLimit';
 import { randomToken, seal } from '$lib/server/session';
 import { error, redirect } from '@sveltejs/kit';
 
+// each call mints a state cookie and an outbound provider redirect: keep bots from cycling it
+const limiter = new RateLimiter(20);
+
 /** Start sign-in: stash state + PKCE verifier in a short-lived signed cookie, go to the provider. */
-export const GET = async ({ params, url, cookies }) => {
+export const GET = async ({ params, url, cookies, request, getClientAddress }) => {
+  enforce(limiter, request, getClientAddress);
   if (!authEnabled() || !isProviderId(params.provider)) throw error(404, 'Not found');
   const state = randomToken();
   const verifier = randomToken(48);

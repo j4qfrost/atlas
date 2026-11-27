@@ -40,6 +40,8 @@ export const load = async ({ params }) => {
         }
       : null,
     siblings: (await diagramsFor(params.project)).filter((d) => d.name !== params.name),
+    // a public project's diagram renders for anyone, so it can be embedded on other sites
+    embeddable: owner?.visibility === 'public',
     editable: canEdit(params.project)
   };
 };
