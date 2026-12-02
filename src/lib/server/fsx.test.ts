@@ -2,31 +2,8 @@ import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fromBase64, fromUtf8, toBase64, utf8 } from './bytes.js';
-import { decodeId, encodeId } from './d2id.js';
-import { readJson, readJsonSync, sha256, writeAtomic, writeAtomicSync } from './server/fsx.js';
-
-describe('bytes', () => {
-  it('matches node for standard and url-safe base64, strings and bytes', () => {
-    const bytes = Uint8Array.from({ length: 70_000 }, (_, i) => (i * 7) % 256); // > one chunk
-    expect(toBase64(bytes)).toBe(Buffer.from(bytes).toString('base64'));
-    expect(toBase64(bytes, { url: true })).toBe(Buffer.from(bytes).toString('base64url'));
-    expect(toBase64('héllo ✓')).toBe(Buffer.from('héllo ✓').toString('base64'));
-  });
-
-  it('decodes either alphabet, padded or not', () => {
-    const bytes = Uint8Array.from([251, 255, 191, 0, 1]);
-    expect(fromBase64(Buffer.from(bytes).toString('base64'))).toEqual(bytes);
-    expect(fromBase64(Buffer.from(bytes).toString('base64url'))).toEqual(bytes);
-    expect(() => fromBase64('not base64!')).toThrow();
-  });
-
-  it('round-trips UTF-8, and `fatal` rejects malformed input', () => {
-    expect(fromUtf8(utf8('a → b'))).toBe('a → b');
-    expect(fromUtf8(Uint8Array.from([0xff]))).toBe('�');
-    expect(() => fromUtf8(Uint8Array.from([0xff]), { fatal: true })).toThrow();
-  });
-});
+import { decodeId, encodeId } from '../d2id.js';
+import { readJson, readJsonSync, sha256, writeAtomic, writeAtomicSync } from './fsx.js';
 
 describe('d2id', () => {
   it('handles non-ASCII ids and rejects non-canonical base64', () => {

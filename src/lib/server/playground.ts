@@ -18,7 +18,6 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliDecompress, gunzip } from 'node:zlib';
 import { PINNED, readPins } from '../../../scripts/playground-assets.mjs';
-import { toBase64 } from '../bytes.js';
 import { readJson, sha256 } from './fsx.js';
 
 const unbr = promisify(brotliDecompress);
@@ -226,8 +225,8 @@ export function frameDocument(origin: string, wasmUrl: string, wasmExec: string)
 </style></head>
 <body><div id="stage"></div>
 <script type="application/json" id="cfg">${cfg}</script>
-<script type="application/octet-stream" id="wasm-exec">${toBase64(wasmExec)}</script>
-<script type="application/octet-stream" id="glue">${toBase64(WORKER_GLUE)}</script>
+<script type="application/octet-stream" id="wasm-exec">${Buffer.from(wasmExec).toString('base64')}</script>
+<script type="application/octet-stream" id="glue">${Buffer.from(WORKER_GLUE).toString('base64')}</script>
 <script nonce="${nonce}">${FRAME_MAIN}</script>
 </body></html>`;
   const csp = [

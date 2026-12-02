@@ -4,8 +4,6 @@
 //   (x -> grp.inner)[0] → <g class="KHggLSZndDsgZ3JwLmlubmVyKVswXQ==">
 // One codec for the browser (studio, viewer) and node (untangle, explain tests).
 
-import { fromBase64, fromUtf8, toBase64 } from './bytes.js';
-
 /** @type {Record<string, string>} */
 const ENTITIES = { '&gt;': '>', '&lt;': '<', '&amp;': '&', '&quot;': '"', '&#39;': "'" };
 
@@ -18,10 +16,11 @@ const ENTITIES = { '&gt;': '>', '&lt;': '<', '&amp;': '&', '&quot;': '"', '&#39;
 export function decodeId(cls) {
   if (cls.length < 2 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cls)) return null;
   try {
-    const bytes = fromBase64(cls);
-    if (toBase64(bytes) !== cls) return null;
-    const s = fromUtf8(bytes, { fatal: true });
-    if (!/^[\x20-\x7e -￿]+$/.test(s)) return null;
+    const bin = atob(cls);
+    if (btoa(bin) !== cls) return null; // canonical only
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const s = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (!/^[\x20-\x7e\u00a0-\uffff]+$/.test(s)) return null;
     return s.replace(/&(gt|lt|amp|quot|#39);/g, (m) => ENTITIES[m] ?? m);
   } catch {
     return null;
@@ -32,5 +31,7 @@ export function decodeId(cls) {
  * Encode an id the way d2 names its SVG groups (HTML-escape, then base64).
  * @param {string} id
  */
-export const encodeId = (id) =>
-  toBase64(id.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+export function encodeId(id) {
+  const html = id.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return btoa(String.fromCharCode(...new TextEncoder().encode(html))); // ids are short
+}
