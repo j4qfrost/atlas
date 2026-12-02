@@ -5,7 +5,7 @@
 # Includes git + the d2 CLI so the unified deploy can run the diagram studio: signed-in editors
 # work in a studio clone on a volume (see deploy/entrypoint.sh); everyone else is served the
 # diagrams baked into this image (ATLAS_PUBLISHED_ROOT=/app).
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 ARG D2_VERSION=0.7.1
 ARG D2_SHA256=eb172adf59f38d1e5a70ab177591356754ffaf9bebb84e0ca8b767dfb421dad7
 RUN apt-get update \
@@ -17,9 +17,10 @@ RUN apt-get update \
   && rm -rf /tmp/d2.tgz "/tmp/d2-v${D2_VERSION}" \
   && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-RUN corepack enable
 COPY . .
-RUN pnpm install --frozen-lockfile && pnpm build
+# Node 25+ no longer bundles corepack: install the pnpm that package.json's packageManager pins.
+RUN npm install -g "$(node -p 'require("./package.json").packageManager')" \
+  && pnpm install --frozen-lockfile && pnpm build
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 EXPOSE 3000
 ENTRYPOINT ["/app/deploy/entrypoint.sh"]

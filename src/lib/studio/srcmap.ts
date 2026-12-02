@@ -39,10 +39,12 @@ export function splitPath(id: string): string[] {
   return out.filter(Boolean);
 }
 
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A key token at the start of a (trimmed) line, bare or quoted. */
 const keyRe = (k: string) =>
-  new RegExp(`^(?:${esc(k)}|"${esc(k)}"|'${esc(k)}')(?=\\s*(?:[:{.]|$))`, 'i');
+  new RegExp(
+    `^(?:${RegExp.escape(k)}|"${RegExp.escape(k)}"|'${RegExp.escape(k)}')(?=\\s*(?:[:{.]|$))`,
+    'i'
+  );
 
 /** Strip `# comments` and string contents so braces inside them don't count. */
 function codeOf(line: string): string {

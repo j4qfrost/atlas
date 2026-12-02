@@ -14,7 +14,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { readJsonSync, sha256 as sha, writeAtomicSync as write } from '../src/lib/server/fsx.js';
-import { ROOT, arg, isMain } from './cli.mjs';
+import { ROOT, arg } from './cli.mjs';
 
 const VENDOR = join(ROOT, 'vendor', 'd2js');
 
@@ -85,4 +85,4 @@ function main() {
   console.log(`playground assets ${version} → ${out}`);
 }
 
-if (isMain(import.meta.url)) main();
+if (import.meta.main) main();

@@ -233,7 +233,7 @@ describe('untangle', () => {
   });
 });
 
-// Retrieval runs only on snowman (git checkouts); the CI image (node:22-slim) has no git, so the
+// Retrieval runs only on snowman (git checkouts); the CI image (node:26-slim) has no git, so the
 // fixture-repo tests skip there. The model guardrails below need no git and always run.
 const hasGit = (() => {
   try {

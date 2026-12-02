@@ -10,11 +10,11 @@
 // to the box, where /resume serves it as a static file. The box never calls tsuzuki for it.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readJsonSync, sha256, writeAtomicSync } from '../src/lib/server/fsx.js';
-import { ROOT, arg, isMain } from './cli.mjs';
+import { ROOT, arg } from './cli.mjs';
 
 /** Header contact lines sit between the `# Name` H1 and the first `## ` H2. */
 function headerBounds(lines) {
@@ -65,7 +65,7 @@ export function verifyText(text, policy, { internalNames = [], location = null }
   const allowed = new Set(policy.allowInternalNames.map((n) => n.toLowerCase()));
   for (const n of internalNames) {
     if (allowed.has(n.toLowerCase())) continue;
-    const re = new RegExp(`(^|[^a-z0-9_-])${n.replace(/-/g, '\\-')}($|[^a-z0-9_-])`, 'i');
+    const re = new RegExp(`(^|[^a-z0-9_-])${RegExp.escape(n)}($|[^a-z0-9_-])`, 'i');
     if (re.test(flat))
       problems.push(`internal project "${n}" named — add it to allowInternalNames to publish`);
   }
@@ -87,53 +87,49 @@ function main() {
   const source = readFileSync(join(tsuzuki, 'assets', 'resumes', 'resume-master.md'), 'utf8');
 
   const { md, location } = redactHeader(source, policy);
-  const tmp = mkdtempSync(join(tmpdir(), 'atlas-resume-'));
-  try {
-    writeFileSync(join(tmp, 'master.md'), md);
-    execFileSync(
-      'dart',
-      [
-        'run',
-        'tool/export_resumes.dart',
-        '--master',
-        join(tmp, 'master.md'),
-        '--role',
-        policy.variant,
-        '--out',
-        join(tmp, 'out')
-      ],
-      { cwd: tsuzuki, stdio: ['ignore', 'ignore', 'inherit'] }
-    );
-    const manifest = readJsonSync(join(tmp, 'out', 'resumes-manifest.json'));
-    const entry = manifest.resumes[0];
-    const pdfPath = join(tmp, 'out', entry.pdf);
-    const text = execFileSync('pdftotext', ['-q', pdfPath, '-'], { encoding: 'utf8' });
+  using tmp = mkdtempDisposableSync(join(tmpdir(), 'atlas-resume-')); // removed on exit
+  writeFileSync(join(tmp.path, 'master.md'), md);
+  execFileSync(
+    'dart',
+    [
+      'run',
+      'tool/export_resumes.dart',
+      '--master',
+      join(tmp.path, 'master.md'),
+      '--role',
+      policy.variant,
+      '--out',
+      join(tmp.path, 'out')
+    ],
+    { cwd: tsuzuki, stdio: ['ignore', 'ignore', 'inherit'] }
+  );
+  const manifest = readJsonSync(join(tmp.path, 'out', 'resumes-manifest.json'));
+  const entry = manifest.resumes[0];
+  const pdfPath = join(tmp.path, 'out', entry.pdf);
+  const text = execFileSync('pdftotext', ['-q', pdfPath, '-'], { encoding: 'utf8' });
 
-    const problems = verifyText(text, policy, { internalNames: internalProjectNames(), location });
-    if (problems.length) {
-      console.error(`public resume NOT written:\n  ${problems.join('\n  ')}`);
-      process.exit(1);
-    }
-
-    const pdf = readFileSync(pdfPath);
-    // atomic, PDF before its metadata: the box never syncs a half-written or unvouched file
-    writeAtomicSync(join(out, 'resume.pdf'), pdf);
-    const meta = {
-      name: md.match(/^# (.+)$/m)?.[1] ?? 'Resume',
-      generatedAt: manifest.generated_at,
-      bytes: pdf.length,
-      sha256: sha256(pdf),
-      pages: Number(
-        execFileSync('pdfinfo', [join(out, 'resume.pdf')], { encoding: 'utf8' }).match(
-          /Pages:\s+(\d+)/
-        )?.[1] ?? 0
-      )
-    };
-    writeAtomicSync(join(out, 'resume.json'), `${JSON.stringify(meta, null, 2)}\n`);
-    console.log(`public resume → ${out}/resume.pdf (${meta.bytes} B, ${meta.pages} pages)`);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
+  const problems = verifyText(text, policy, { internalNames: internalProjectNames(), location });
+  if (problems.length) {
+    console.error(`public resume NOT written:\n  ${problems.join('\n  ')}`);
+    process.exit(1);
   }
+
+  const pdf = readFileSync(pdfPath);
+  // atomic, PDF before its metadata: the box never syncs a half-written or unvouched file
+  writeAtomicSync(join(out, 'resume.pdf'), pdf);
+  const meta = {
+    name: md.match(/^# (.+)$/m)?.[1] ?? 'Resume',
+    generatedAt: manifest.generated_at,
+    bytes: pdf.length,
+    sha256: sha256(pdf),
+    pages: Number(
+      execFileSync('pdfinfo', [join(out, 'resume.pdf')], { encoding: 'utf8' }).match(
+        /Pages:\s+(\d+)/
+      )?.[1] ?? 0
+    )
+  };
+  writeAtomicSync(join(out, 'resume.json'), `${JSON.stringify(meta, null, 2)}\n`);
+  console.log(`public resume → ${out}/resume.pdf (${meta.bytes} B, ${meta.pages} pages)`);
 }
 
-if (isMain(import.meta.url)) main();
+if (import.meta.main) main();

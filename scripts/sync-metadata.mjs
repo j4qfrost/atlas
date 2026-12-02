@@ -8,14 +8,12 @@
 // ~/Projects when atlas lives at ~/Projects/atlas).
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 import YAML from 'yaml';
 import { githubFromGitConfig, isShowcaseCandidate, mergeProjects } from '../src/lib/merge.js';
 import { resolveReadable } from './public-check.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const appRoot = resolve(__dirname, '..');
+const appRoot = resolve(import.meta.dirname, '..');
 const workspace = resolve(appRoot, process.env.ATLAS_WORKSPACE_ROOT ?? '..');
 const dataDir = join(appRoot, 'data');
 

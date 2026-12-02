@@ -179,8 +179,7 @@ export function parseAllowlist(raw: string | undefined): Map<ProviderId, Set<str
     const p = entry.slice(0, i).toLowerCase();
     const who = entry.slice(i + 1).toLowerCase();
     if (!isProviderId(p) || !who) continue;
-    if (!out.has(p)) out.set(p, new Set());
-    out.get(p)?.add(who);
+    out.getOrInsertComputed(p, () => new Set()).add(who);
   }
   return out;
 }
