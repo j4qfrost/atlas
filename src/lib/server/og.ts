@@ -11,12 +11,14 @@ import type { ProjectRecord } from '$lib/types';
 const REGULAR_CANDIDATES = [
   '/usr/share/fonts/liberation/LiberationSans-Regular.ttf',
   '/usr/share/fonts/TTF/DejaVuSans.ttf',
-  '/usr/share/fonts/dejavu/DejaVuSans.ttf'
+  '/usr/share/fonts/dejavu/DejaVuSans.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf' // Debian (the Docker image)
 ];
 const BOLD_CANDIDATES = [
   '/usr/share/fonts/liberation/LiberationSans-Bold.ttf',
   '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf',
-  '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf'
+  '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf' // Debian (the Docker image)
 ];
 
 function firstReadable(paths: string[]): Buffer | null {
