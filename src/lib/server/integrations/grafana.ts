@@ -1,6 +1,6 @@
 // Grafana / telemetry integration — STUB (v0.2). Will surface the energy (joules) + duration of a
 // project's last build from the snowman telemetry stack, as measured by `dillweed` (RAPL CPU joules +
-// amdgpu GPU power) and exported through mallow-lgtm / Mimir. Implements the Probe shape so wiring
+// amdgpu GPU power) and exported through mallow-lgtm / Mimir. Same IntegrationResult shape as the live adapters, so wiring
 // it into the detail page later is drop-in.
 
 import { type IntegrationResult, fail } from './types.js';

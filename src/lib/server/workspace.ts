@@ -50,12 +50,30 @@ export function slugify(title: string): string {
   );
 }
 
-function notePath(slug: string): string {
-  if (!SLUG_RE.test(slug)) throw new Error('invalid note slug');
-  const p = resolve(WORKSPACE_DIR, `${slug}.md`);
-  // Defense in depth: the resolved path must stay inside the workspace dir.
-  if (!p.startsWith(resolve(WORKSPACE_DIR) + sep)) throw new Error('path escapes workspace');
+/** `<dir>/<slug>.md`, refusing anything but a safe single segment. */
+function mdPath(dir: string, slug: string): string {
+  if (!SLUG_RE.test(slug)) throw new Error('invalid slug');
+  const p = resolve(dir, `${slug}.md`);
+  // Defense in depth: the resolved path must stay inside `dir`.
+  if (!p.startsWith(resolve(dir) + sep)) throw new Error('path escapes its dir');
   return p;
+}
+
+interface MdFile {
+  slug: string;
+  markdown: string;
+  updated: string;
+}
+
+/** One markdown file's text + mtime, or null when invalid / missing / unreadable. */
+async function readMd(dir: string, slug: string): Promise<MdFile | null> {
+  try {
+    const p = mdPath(dir, slug);
+    const [markdown, st] = await Promise.all([readFile(p, 'utf8'), stat(p)]);
+    return { slug, markdown, updated: st.mtime.toISOString() };
+  } catch {
+    return null;
+  }
 }
 
 /** First markdown heading or the slug, as a display title. */
@@ -64,56 +82,41 @@ function titleOf(slug: string, markdown: string): string {
   return m ? m[1].trim() : slug;
 }
 
-/** List the markdown files in `dir` as sorted metadata (newest first). Shared by notes + reports. */
-async function listMarkdownDir(dir: string): Promise<NoteMeta[]> {
+/** The markdown files in `dir` (README excluded), newest first. Shared by notes + reports. */
+async function listMarkdownDir(dir: string): Promise<MdFile[]> {
   let entries: string[];
   try {
     entries = await readdir(dir);
   } catch {
     return []; // dir not created yet
   }
-  const out: NoteMeta[] = [];
-  for (const f of entries) {
-    if (!f.endsWith('.md') || f.toLowerCase() === 'readme.md') continue;
-    const slug = basename(f, '.md');
-    if (!SLUG_RE.test(slug)) continue;
-    try {
-      const [md, st] = await Promise.all([readFile(join(dir, f), 'utf8'), stat(join(dir, f))]);
-      out.push({ slug, title: titleOf(slug, md), updated: st.mtime.toISOString() });
-    } catch {
-      // skip unreadable
-    }
-  }
-  return out.sort((a, b) => b.updated.localeCompare(a.updated));
+  const slugs = entries
+    .filter((f) => f.endsWith('.md') && f.toLowerCase() !== 'readme.md')
+    .map((f) => basename(f, '.md'));
+  const files = await Promise.all(slugs.map((slug) => readMd(dir, slug)));
+  return files
+    .filter((f): f is MdFile => f !== null)
+    .sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
-export function listNotes(): Promise<NoteMeta[]> {
-  return listMarkdownDir(WORKSPACE_DIR);
+export async function listNotes(): Promise<NoteMeta[]> {
+  return (await listMarkdownDir(WORKSPACE_DIR)).map(({ slug, markdown, updated }) => ({
+    slug,
+    title: titleOf(slug, markdown),
+    updated
+  }));
 }
 
 export async function readNote(slug: string): Promise<Note | null> {
-  let markdown: string;
-  let updated: string;
-  try {
-    const p = notePath(slug);
-    markdown = await readFile(p, 'utf8');
-    updated = (await stat(p)).mtime.toISOString();
-  } catch {
-    return null;
-  }
-  return {
-    slug,
-    title: titleOf(slug, markdown),
-    markdown,
-    html: await marked.parse(markdown),
-    updated
-  };
+  const f = await readMd(WORKSPACE_DIR, slug);
+  if (!f) return null;
+  return { ...f, title: titleOf(slug, f.markdown), html: await marked.parse(f.markdown) };
 }
 
 export async function writeNote(slug: string, markdown: string): Promise<void> {
   const { mkdir } = await import('node:fs/promises');
   await mkdir(WORKSPACE_DIR, { recursive: true });
-  await writeFile(notePath(slug), markdown, 'utf8');
+  await writeFile(mdPath(WORKSPACE_DIR, slug), markdown, 'utf8');
 }
 
 // --- Reports: read-only rendered markdown artifacts (no edit/write surface) ---
@@ -148,44 +151,17 @@ function parseReportMeta(markdown: string): { isPublic: boolean; body: string } 
   return { isPublic, body: markdown.slice(m[0].length) };
 }
 
-function reportPath(slug: string): string {
-  if (!SLUG_RE.test(slug)) throw new Error('invalid report slug');
-  const p = resolve(REPORTS_DIR, `${slug}.md`);
-  // Defense in depth: the resolved path must stay inside the reports dir.
-  if (!p.startsWith(resolve(REPORTS_DIR) + sep)) throw new Error('path escapes reports dir');
-  return p;
+function reportMeta({ slug, markdown, updated }: MdFile): ReportMeta & { body: string } {
+  const { isPublic, body } = parseReportMeta(markdown);
+  return { slug, title: titleOf(slug, body), updated, public: isPublic, body };
 }
 
 /** All reports (private + public), newest first. Internal surfaces only. */
 export async function listReports(): Promise<ReportMeta[]> {
-  let entries: string[];
-  try {
-    entries = await readdir(REPORTS_DIR);
-  } catch {
-    return []; // dir not created yet
-  }
-  const out: ReportMeta[] = [];
-  for (const f of entries) {
-    if (!f.endsWith('.md') || f.toLowerCase() === 'readme.md') continue;
-    const slug = basename(f, '.md');
-    if (!SLUG_RE.test(slug)) continue;
-    try {
-      const [md, st] = await Promise.all([
-        readFile(join(REPORTS_DIR, f), 'utf8'),
-        stat(join(REPORTS_DIR, f))
-      ]);
-      const { isPublic, body } = parseReportMeta(md);
-      out.push({
-        slug,
-        title: titleOf(slug, body),
-        updated: st.mtime.toISOString(),
-        public: isPublic
-      });
-    } catch {
-      // skip unreadable
-    }
-  }
-  return out.sort((a, b) => b.updated.localeCompare(a.updated));
+  return (await listMarkdownDir(REPORTS_DIR)).map((f) => {
+    const { body: _, ...meta } = reportMeta(f);
+    return meta;
+  });
 }
 
 /** Only the reports marked `public: true` — the safe set for the public `/reports` route. */
@@ -194,23 +170,10 @@ export async function publicReports(): Promise<ReportMeta[]> {
 }
 
 export async function readReport(slug: string): Promise<Report | null> {
-  let markdown: string;
-  let updated: string;
-  try {
-    const p = reportPath(slug);
-    markdown = await readFile(p, 'utf8');
-    updated = (await stat(p)).mtime.toISOString();
-  } catch {
-    return null;
-  }
-  const { isPublic, body } = parseReportMeta(markdown);
-  return {
-    slug,
-    title: titleOf(slug, body),
-    public: isPublic,
-    html: await marked.parse(body),
-    updated
-  };
+  const f = await readMd(REPORTS_DIR, slug);
+  if (!f) return null;
+  const { body, ...meta } = reportMeta(f);
+  return { ...meta, html: await marked.parse(body) };
 }
 
 /**

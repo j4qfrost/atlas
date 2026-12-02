@@ -48,8 +48,7 @@ export async function playgroundAssets(): Promise<PlaygroundAssets | null> {
   let key: string;
   try {
     // re-verify whenever the published files or the committed pins change (or move)
-    const m = await stat(join(dir(), 'manifest.json'));
-    const p = await stat(pinsPath());
+    const [m, p] = await Promise.all([stat(join(dir(), 'manifest.json')), stat(pinsPath())]);
     key = `${dir()}:${m.mtimeMs}:${m.size}:${pinsPath()}:${p.mtimeMs}`;
   } catch {
     return null;

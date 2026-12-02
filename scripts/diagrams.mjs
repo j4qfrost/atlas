@@ -11,12 +11,21 @@
 // records each source's sha256 and a test fails when a source changed without a re-render.
 
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { readJson, readJsonSync, sha256 } from '../src/lib/server/fsx.js';
+import { existsSync, statSync } from 'node:fs';
+import { readFile, readdir, rm } from 'node:fs/promises';
+import { basename, join, relative, resolve, sep } from 'node:path';
+import { namesRe } from '../src/lib/merge.js';
+import { readJson, readJsonSync, sha256, writeAtomic } from '../src/lib/server/fsx.js';
 import './cli.mjs'; // Node >= 26 guard (main() below runs under import.meta.main)
-import { ENGINES, pickLayout, pinnedEngine, scoreSvg } from './untangle.mjs';
+import { enrichmentCoverage } from './d2nodes.mjs';
+import {
+  ENGINES,
+  crossingPairs,
+  extractEdges,
+  pickLayout,
+  pinnedEngine,
+  scoreSvg
+} from './untangle.mjs';
 
 // The atlas root. From the CLI / vite plugin this file sits in scripts/; once the SvelteKit server
 // bundles it (the live editor renders on save) import.meta.url points into build/, so fall back to
@@ -60,7 +69,14 @@ const D2_BIN = process.env.ATLAS_D2_BIN ?? 'd2';
 
 export { sha256 };
 
-const snapshot = () => readJsonSync(join(root(), 'data', 'projects.json'));
+/** The synced data/projects.json, parsed once per (checkout, mtime). */
+let snap = null;
+function snapshot() {
+  const path = join(root(), 'data', 'projects.json');
+  const mtime = statSync(path).mtimeMs;
+  if (snap?.path !== path || snap.mtime !== mtime) snap = { path, mtime, data: readJsonSync(path) };
+  return snap.data;
+}
 
 /** name → { forgejo, github } from the synced snapshot (data/projects.json). */
 export function projectRepos() {
@@ -108,7 +124,7 @@ export function publicLeaks(owner, source, vis = projectVisibility()) {
   if (vis.get(owner) !== 'public') return [];
   const internal = [...vis]
     .filter(([n, v]) => v === 'internal' && !GENERIC_NAMES.has(n))
-    .map(([n]) => n);
+    .map(([n]) => [n, namesRe([n])]);
   const errors = [];
   source.split('\n').forEach((raw, i) => {
     // Comments don't render — EXCEPT the `# title:` / `# caption:` header, which atlas displays.
@@ -122,9 +138,9 @@ export function publicLeaks(owner, source, vis = projectVisibility()) {
         errors.push(`line ${i + 1}: public diagram links to internal project "${m[2]}" (${m[1]}:)`);
       }
     }
-    for (const n of internal) {
-      const re = new RegExp(`(^|[^a-z0-9_-])${n.replace(/[-]/g, '\\-')}($|[^a-z0-9_-])`, 'i');
-      if (re.test(line.replace(/\blink\s*:[^}\n]*/g, ''))) {
+    const text = line.replace(/\blink\s*:[^}\n]*/g, '');
+    for (const [n, re] of internal) {
+      if (re.test(text)) {
         errors.push(
           `line ${i + 1}: public diagram names internal project "${n}" (shown on the public site)`
         );
@@ -333,8 +349,7 @@ export const readManifest = () => readJson(manifestFile(), []);
 
 async function writeManifest(entries) {
   entries.sort((a, b) => a.project.localeCompare(b.project) || a.name.localeCompare(b.name));
-  await mkdir(dirname(manifestFile()), { recursive: true });
-  await writeFile(manifestFile(), `${JSON.stringify(entries, null, 2)}\n`);
+  await writeAtomic(manifestFile(), `${JSON.stringify(entries, null, 2)}\n`);
 }
 
 /** Every well-formed source under diagrams/, as {project, name, path}. */
@@ -415,9 +430,7 @@ export function renderSource(project, name) {
       prev?.tangle && res.tangle.crossings > prev.tangle.crossings
         ? `more tangled: ${prev.tangle.crossings} → ${res.tangle.crossings} edge crossings`
         : undefined;
-    const out = svgPath(project, name);
-    await mkdir(dirname(out), { recursive: true });
-    await writeFile(out, res.svg);
+    await writeAtomic(svgPath(project, name), res.svg);
     const entry = {
       project,
       name,
@@ -499,9 +512,7 @@ async function validate(files) {
     if (!id) errs.push('path must be diagrams/<project|ideas|portfolio>/<kebab-name>.d2');
     else if (!isValidOwner(id.project)) errs.push(`unknown project "${id.project}"`);
     const src = await readFile(abs, 'utf8');
-    const linked = resolveLinks(src, projectRepos(), {
-      publicOwner: Boolean(id) && projectVisibility().get(id.project) === 'public'
-    });
+    const linked = id ? renderInput(id.project, src) : resolveLinks(src);
     errs.push(...linked.errors);
     if (id) errs.push(...publicLeaks(id.project, src));
     if (!linked.errors.length) {
@@ -518,7 +529,6 @@ async function validate(files) {
 
 /** Readability report from the committed SVGs (no d2 needed): worst first, with crossing pairs. */
 async function tangleReport() {
-  const { extractEdges } = await import('./untangle.mjs');
   const rows = [];
   for (const e of await readManifest()) {
     let svg;
@@ -539,7 +549,6 @@ async function tangleReport() {
     // the edges involved in the most crossings — where to restructure (group, reorder, direction)
     const hits = new Map();
     const es = extractEdges(r.svg);
-    const { crossingPairs } = await import('./untangle.mjs');
     for (const [a, b] of crossingPairs(es))
       for (const id of [a, b]) hits.set(id, (hits.get(id) ?? 0) + 1);
     const worst = [...hits].sort((a, b) => b[1] - a[1]).slice(0, 3);
@@ -549,7 +558,6 @@ async function tangleReport() {
 
 /** Enrichment coverage per diagram: tooltips, @src/@doc anchors, notes (docs/DIAGRAM-ENRICHMENT.md). */
 async function enrichmentReport() {
-  const { enrichmentCoverage } = await import('./d2nodes.mjs');
   let t = { nodes: 0, tooltip: 0, anchored: 0, notes: 0 };
   const rows = [];
   for (const s of await listSources()) {

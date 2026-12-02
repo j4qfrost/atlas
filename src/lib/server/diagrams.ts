@@ -41,9 +41,6 @@ import { publicSource, strayComments } from '$lib/diagramSource';
 import { parseDiagnostics } from '$lib/studio/diagnostics';
 import type { Diagnostic, PreviewResult, StudioEntry } from '$lib/studio/types';
 
-export type { Diagnostic, PreviewResult, StudioEntry };
-export { parseDiagnostics };
-
 export { NAMESPACES, SEGMENT_RE, sha256 };
 
 // ROOT is where the studio reads and writes (a git checkout). On the unified box deploy that is a
@@ -158,29 +155,27 @@ export async function findDiagram(owner: string, name: string): Promise<Diagram 
   return e && withVersion(e);
 }
 
-/** The rendered SVG, or a 404 when unknown / not visible in this view. */
-export async function readDiagramSvg(owner: string, name: string): Promise<string> {
+/** `<base>/<owner>/<name>.<ext>` for a diagram this view can see; 404 when unknown / hidden / missing. */
+async function readVisible(owner: string, name: string, base: string, ext: string) {
   if (!(await findDiagram(owner, name))) throw error(404, 'Not found');
   try {
-    return await readFile(safePath(outDir(), owner, `${name}.svg`), 'utf8');
+    return await readFile(safePath(base, owner, `${name}.${ext}`), 'utf8');
   } catch {
     throw error(404, 'Not found');
   }
 }
+
+/** The rendered SVG, or a 404 when unknown / not visible in this view. */
+export const readDiagramSvg = (owner: string, name: string): Promise<string> =>
+  readVisible(owner, name, outDir(), 'svg');
 
 /**
  * The .d2 source of a diagram this view can see — the one its SVG was rendered from (published
  * copy for non-editors). Read-only and view-gated, unlike readDiagramSource (editor-only). The
  * node explainer reads author notes / anchors from it; comments never reach the client.
  */
-export async function readVisibleSource(owner: string, name: string): Promise<string> {
-  if (!(await findDiagram(owner, name))) throw error(404, 'Not found');
-  try {
-    return await readFile(safePath(join(readRoot(), 'diagrams'), owner, `${name}.d2`), 'utf8');
-  } catch {
-    throw error(404, 'Not found');
-  }
-}
+export const readVisibleSource = (owner: string, name: string): Promise<string> =>
+  readVisible(owner, name, join(readRoot(), 'diagrams'), 'd2');
 
 /**
  * The shareable source (viewer "Source" panel, `<name>.d2` download): {@link readVisibleSource}

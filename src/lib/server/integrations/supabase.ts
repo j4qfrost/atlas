@@ -1,6 +1,6 @@
 // Supabase integration — STUB (v0.2). Will persist user-facing platform state (pins/stars, notes,
 // view-count analytics) in the self-hosted Supabase at ~/infra/supabase (PostgREST via Kong).
-// Implements the Probe shape so it can back interactive features without re-plumbing the routes.
+// Same IntegrationResult shape as the live adapters, so it can back interactive features without re-plumbing the routes.
 
 import { type IntegrationResult, fail } from './types.js';
 

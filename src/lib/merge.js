@@ -44,16 +44,28 @@ export function normalizeSlug(s) {
  *
  * @param {string | null | undefined} root  a session's project_root
  * @param {ProjectRecord[]} projects         candidate projects (pass only public ones to gate)
- * @param {string} [projectsDir]
  * @returns {ProjectRecord | undefined}
  */
-export function projectForRoot(root, projects, projectsDir = PROJECTS_DIR) {
+export function projectForRoot(root, projects) {
   if (!root) return undefined;
   const key = normalizeSlug(root);
-  return projects.find((p) => normalizeSlug(`${projectsDir}/${p.path}`) === key);
+  return projects.find((p) => normalizeSlug(`${PROJECTS_DIR}/${p.path}`) === key);
 }
 
-/** Tailnet Forgejo web base (per INFRASTRUCTURE.md). */
+/**
+ * Whole-word, case-insensitive match of any of `names` (project slugs) in free text — the one
+ * rule every leak gate and redactor shares. Group 1 is the character before the name; nothing
+ * after it is consumed. An empty list matches nothing.
+ * @param {readonly string[]} names
+ * @param {string} [flags]
+ * @returns {RegExp}
+ */
+export function namesRe(names, flags = 'i') {
+  if (!names.length) return /(?!)/;
+  const alt = names.map((n) => RegExp.escape(n)).join('|');
+  return new RegExp(`(^|[^a-z0-9_-])(?:${alt})(?=$|[^a-z0-9_-])`, flags);
+}
+
 /**
  * Normalize a git remote URL to its GitHub web URL, or null when it isn't a github.com remote.
  * Handles scp-style (git@github.com:o/r.git), ssh:// and https:// forms.
@@ -96,6 +108,7 @@ export function githubFromGitConfig(gitConfig) {
   return null;
 }
 
+/** Forgejo web base for repo links (the public git host). */
 export const FORGEJO_WEB_BASE = 'https://git.legionofweird.dev/j4qfrost';
 
 const TOP_NEIGHBORS = 8;

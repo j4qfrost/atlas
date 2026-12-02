@@ -1,6 +1,7 @@
 // Pure shaping helpers for the detail and groups pages. Kept out of the +page.server.ts load
 // functions so they can be unit-tested without the SvelteKit runtime.
 
+import { namesRe } from './merge.js';
 import type { Neighbor, ProjectRecord } from './types.js';
 
 /** A neighbour enriched with the target record (when it exists in the current view). */
@@ -58,13 +59,11 @@ const GENERIC = new Set(['notes', 'forge']);
  * marjoram") — replace whole-word internal names with a neutral phrase.
  */
 export function redactNames(text: string, internalNames: readonly string[]): string {
-  let out = text;
-  for (const n of internalNames) {
-    if (GENERIC.has(n)) continue;
-    const re = new RegExp(`(^|[^a-z0-9_-])${n.replace(/[-]/g, '\\-')}(?=$|[^a-z0-9_-])`, 'gi');
-    out = out.replace(re, '$1a private project');
-  }
-  return out;
+  const re = namesRe(
+    internalNames.filter((n) => !GENERIC.has(n)),
+    'gi'
+  );
+  return text.replace(re, '$1a private project');
 }
 
 export interface GroupView {

@@ -4,25 +4,7 @@
   // cite (opened a source), copy, dwell (open ≥ 15 s), bounce (closed < 3 s, nothing expanded),
   // up/down. Session id = random per tab (sessionStorage): no cookie, nothing personal.
 
-  interface Citation {
-    n: number;
-    repo: string;
-    path: string;
-    line: number;
-    kind: string;
-    excerpt: string;
-  }
-  interface Explanation {
-    summary: string;
-    details: string[];
-    citations: Citation[];
-    coverage: string;
-    model: string;
-    generatedAt: string;
-  }
-  type Res =
-    | { status: 'ready'; explanation: Explanation; stale: boolean; label: string }
-    | { status: 'pending' | 'unavailable'; label: string; reason: string };
+  import type { ExplainResponse as Res } from '$lib/server/explain';
 
   let {
     project,
