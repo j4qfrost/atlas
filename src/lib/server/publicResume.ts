@@ -3,9 +3,9 @@
 // by forge's atlas-sync-private. atlas only reads the file — a visitor never causes a call to
 // tsuzuki or snowman. The full role-tailored set stays on the owner-only /resumes proxy.
 
-import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readJson, sha256 } from './fsx.js';
 
 export interface PublicResumeMeta {
   name: string;
@@ -32,12 +32,8 @@ function valid(m: unknown): m is PublicResumeMeta {
 
 /** The published resume's metadata, or null when none is published (or it's malformed). */
 export async function publicResumeMeta(): Promise<PublicResumeMeta | null> {
-  try {
-    const m = JSON.parse(await readFile(join(dir(), 'resume.json'), 'utf8'));
-    return valid(m) ? m : null;
-  } catch {
-    return null;
-  }
+  const m = await readJson(join(dir(), 'resume.json'), null);
+  return valid(m) ? m : null;
 }
 
 /**
@@ -49,8 +45,7 @@ export async function publicResumePdf(): Promise<{ meta: PublicResumeMeta; pdf: 
   if (!meta) return null;
   try {
     const pdf = await readFile(join(dir(), 'resume.pdf'));
-    const sha = createHash('sha256').update(pdf).digest('hex');
-    return sha === meta.sha256 ? { meta, pdf } : null;
+    return sha256(pdf) === meta.sha256 ? { meta, pdf } : null;
   } catch {
     return null;
   }

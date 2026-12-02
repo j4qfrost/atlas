@@ -11,8 +11,8 @@
 // No raw identifiers are stored: sessions are random per-tab ids from the client, hashed with a
 // process salt; counts are aggregated per node and reset when the explanation is rebuilt.
 
-import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describeNode, type NodeDescriptor } from '../../../scripts/d2nodes.mjs';
 import { ROOT, projectVisibility } from '../../../scripts/diagrams.mjs';
@@ -27,6 +27,7 @@ import {
 } from '../explainPolicy';
 import { currentView, readableNames } from './data';
 import { findDiagram, readVisibleSource } from './diagrams';
+import { readJson, sha256, writeAtomic } from './fsx.js';
 
 const DIR = process.env.ATLAS_EXPLAIN_DIR ?? join(ROOT, '.explain-cache');
 const API = process.env.ATLAS_EXPLAIN_API ?? 'http://127.0.0.1:8087';
@@ -85,43 +86,32 @@ function serial<T>(file: string, fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function readJson<T>(file: string, empty: T): Promise<T> {
-  try {
-    return JSON.parse(await readFile(join(DIR, file), 'utf8')) as T;
-  } catch {
-    return empty;
-  }
-}
-
-async function writeJson(file: string, data: unknown): Promise<void> {
-  await mkdir(DIR, { recursive: true });
-  const tmp = join(DIR, `.${file}.${process.pid}.tmp`);
-  await writeFile(tmp, JSON.stringify(data));
-  await rename(tmp, join(DIR, file));
-}
+const readStore = <T>(file: string, empty: T): Promise<T> => readJson(join(DIR, file), empty);
+const writeStore = (file: string, data: unknown) =>
+  writeAtomic(join(DIR, file), JSON.stringify(data));
 
 const storeFile = (owner: string, name: string) => `${owner}__${name}.json`;
 
 function update<T>(owner: string, name: string, fn: (s: DiagramStore) => T): Promise<T> {
   const f = storeFile(owner, name);
   return serial(f, async () => {
-    const s = await readJson<DiagramStore>(f, { nodes: {} });
+    const s = await readStore<DiagramStore>(f, { nodes: {} });
     const out = fn(s);
-    await writeJson(f, s);
+    await writeStore(f, s);
     return out;
   });
 }
 
 function updateMeta<T>(fn: (m: Meta) => T): Promise<T> {
   return serial('_meta.json', async () => {
-    const m = await readJson<Meta>('_meta.json', { queue: [], rebuildDay: '', rebuildsToday: 0 });
+    const m = await readStore<Meta>('_meta.json', { queue: [], rebuildDay: '', rebuildsToday: 0 });
     const today = new Date().toISOString().slice(0, 10);
     if (m.rebuildDay !== today) {
       m.rebuildDay = today;
       m.rebuildsToday = 0;
     }
     const out = fn(m);
-    await writeJson('_meta.json', m);
+    await writeStore('_meta.json', m);
     return out;
   });
 }
@@ -151,7 +141,7 @@ async function post<T>(
 
 // ── helpers ──────────────────────────────────────────────────────────────────────────────────
 
-const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
+const hash = (s: string) => sha256(s).slice(0, 16);
 const descriptorHash = (d: NodeDescriptor) => hash(JSON.stringify({ ...d, line: 0 }));
 export const hashSession = (s: string) => hash(`${SALT}:${s}`);
 
@@ -258,7 +248,7 @@ export async function drainQueue(max = 3): Promise<void> {
     for (let i = 0; i < max; i++) {
       const item = await updateMeta((m) => m.queue[0]);
       if (!item) return;
-      const src = await readJson<DiagramStore>(storeFile(item.owner, item.name), { nodes: {} });
+      const src = await readStore<DiagramStore>(storeFile(item.owner, item.name), { nodes: {} });
       const d =
         src.nodes[item.node]?.descriptor ??
         (await describeVisible(item.owner, item.name, item.node, true));
@@ -328,13 +318,13 @@ export async function explain(
   if (!d) return null;
   const view = currentView();
   const label = d.label.split('\n')[0];
-  const store = await readJson<DiagramStore>(storeFile(owner, name), { nodes: {} });
+  const store = await readStore<DiagramStore>(storeFile(owner, name), { nodes: {} });
   const e = store.nodes[d.id];
   void drainQueue();
 
   if (e) {
     const drift = e.descriptorHash !== descriptorHash(d); // the diagram changed around this node
-    const meta = await readJson<Meta>('_meta.json', {
+    const meta = await readStore<Meta>('_meta.json', {
       queue: [],
       rebuildDay: '',
       rebuildsToday: 0
