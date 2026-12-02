@@ -101,10 +101,16 @@ export async function assertEditable(): Promise<void> {
   await ensureStudioRoot();
 }
 
-/** {@link assertEditable}, plus write access on this owner (403 if they can see it, else 404). */
-export async function assertCanEdit(owner: string): Promise<void> {
+/**
+ * THE edit gate: {@link assertEditable} (404 for non-editors), a valid owner (+ name) id (400 —
+ * only editors get this far), then write access on the owner: 403 when they can see it, 400 when
+ * it's unknown/invisible to them. Every exported editor function calls this once; the unguarded
+ * helpers below it are only reached through here.
+ */
+export async function assertCanEdit(owner: string, name?: string): Promise<void> {
   await assertEditable();
-  if (!SEGMENT_RE.test(owner)) throw error(400, 'invalid owner');
+  if (!SEGMENT_RE.test(owner) || (name !== undefined && !SEGMENT_RE.test(name)))
+    throw error(400, 'invalid diagram name');
   if (canEdit(owner)) return;
   if (ownerVisible(owner)) throw error(403, `you have read-only access to ${owner} on Forgejo`);
   throw error(400, `unknown project or namespace "${owner}"`);
@@ -267,15 +273,24 @@ ${owner} -> output: produce
 `;
 }
 
-/** The .d2 source, or null when the diagram doesn't exist yet (the editor then seeds a template). */
-export async function readDiagramSource(owner: string, name: string): Promise<string | null> {
-  assertId(owner, name);
-  await assertCanEdit(owner);
+// Unguarded source I/O — only called after assertCanEdit.
+async function readSource(owner: string, name: string): Promise<string | null> {
   try {
     return await readFile(safePath(srcDir(), owner, `${name}.d2`), 'utf8');
   } catch {
     return null;
   }
+}
+
+async function removeDiagram(owner: string, name: string): Promise<void> {
+  await rm(safePath(srcDir(), owner, `${name}.d2`), { force: true });
+  await removeSource(owner, name);
+}
+
+/** The .d2 source, or null when the diagram doesn't exist yet (the editor then seeds a template). */
+export async function readDiagramSource(owner: string, name: string): Promise<string | null> {
+  await assertCanEdit(owner, name);
+  return readSource(owner, name);
 }
 
 export type SaveResult =
@@ -298,13 +313,21 @@ export async function saveDiagramSource(
    */
   baseSha?: string | null
 ): Promise<SaveResult> {
-  assertId(owner, name);
-  await assertCanEdit(owner);
+  await assertCanEdit(owner, name);
+  return writeSource(owner, name, source, baseSha);
+}
+
+async function writeSource(
+  owner: string,
+  name: string,
+  source: string,
+  baseSha?: string | null
+): Promise<SaveResult> {
   if (source.length > 256 * 1024) throw error(413, 'diagram source too large');
   const { mkdir, writeFile } = await import('node:fs/promises');
   const p = safePath(srcDir(), owner, `${name}.d2`);
   if (baseSha !== undefined) {
-    const current = await readDiagramSource(owner, name);
+    const current = await readSource(owner, name);
     const currentSha = current === null ? null : sha256(current);
     if (currentSha !== baseSha)
       throw error(
@@ -322,10 +345,8 @@ export async function saveDiagramSource(
 
 /** Delete a diagram: source, rendered SVG and manifest entry. */
 export async function deleteDiagram(owner: string, name: string): Promise<void> {
-  assertId(owner, name);
-  await assertCanEdit(owner);
-  await rm(safePath(srcDir(), owner, `${name}.d2`), { force: true });
-  await removeSource(owner, name);
+  await assertCanEdit(owner, name);
+  await removeDiagram(owner, name);
 }
 
 // ── studio (full editor) ─────────────────────────────────────────────────────────────────────
@@ -378,16 +399,14 @@ export async function renameDiagram(
   from: { owner: string; name: string },
   to: { owner: string; name: string }
 ): Promise<SaveResult> {
-  assertId(from.owner, from.name);
-  if (!SEGMENT_RE.test(to.owner) || !SEGMENT_RE.test(to.name)) throw error(400, 'invalid name');
-  await assertCanEdit(from.owner);
-  await assertCanEdit(to.owner);
+  await assertCanEdit(from.owner, from.name);
+  await assertCanEdit(to.owner, to.name);
   if (from.owner === to.owner && from.name === to.name) throw error(400, 'same name');
-  const source = await readDiagramSource(from.owner, from.name);
+  const source = await readSource(from.owner, from.name);
   if (source === null) throw error(404, 'Not found');
-  if ((await readDiagramSource(to.owner, to.name)) !== null)
+  if ((await readSource(to.owner, to.name)) !== null)
     throw error(409, `${to.owner}/${to.name} already exists`);
-  const r = await saveDiagramSource(to.owner, to.name, source);
-  await deleteDiagram(from.owner, from.name);
+  const r = await writeSource(to.owner, to.name, source);
+  await removeDiagram(from.owner, from.name);
   return r;
 }

@@ -1,11 +1,9 @@
-// View + edit a single workspace note. Internal-only.
+// View + edit a single workspace note. Owner-only (readNote / writeNote gate).
 
-import { requireOwner } from '$lib/server/data';
 import { readNote, writeNote } from '$lib/server/workspace';
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, isHttpError } from '@sveltejs/kit';
 
 export const load = async ({ params }) => {
-  requireOwner();
   const note = await readNote(params.slug);
   if (!note) throw error(404, `no note "${params.slug}"`);
   return { note };
@@ -13,12 +11,12 @@ export const load = async ({ params }) => {
 
 export const actions = {
   save: async ({ params, request }) => {
-    requireOwner();
     const fd = await request.formData();
     const markdown = String(fd.get('markdown') ?? '');
     try {
       await writeNote(params.slug, markdown);
-    } catch {
+    } catch (e) {
+      if (isHttpError(e)) throw e; // the owner gate's 404
       return fail(400, { message: 'Could not save (invalid note).' });
     }
     return { saved: true };

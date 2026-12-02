@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { namesRe } from '../src/lib/merge.js';
+import { GENERIC_NAMES, namesRe } from '../src/lib/merge.js';
 import { readJsonSync, sha256, writeAtomicSync } from '../src/lib/server/fsx.js';
 import { ROOT, arg } from './cli.mjs';
 
@@ -77,7 +77,7 @@ export function internalProjectNames() {
   return readJsonSync(join(ROOT, 'data', 'projects.json'))
     .filter((p) => p.visibility !== 'public')
     .map((p) => p.name)
-    .filter((n) => !['notes', 'forge'].includes(n));
+    .filter((n) => !GENERIC_NAMES.has(n));
 }
 
 function main() {

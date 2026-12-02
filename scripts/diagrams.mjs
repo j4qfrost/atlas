@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
-import { namesRe } from '../src/lib/merge.js';
+import { GENERIC_NAMES, namesRe } from '../src/lib/merge.js';
 import { readJson, readJsonSync, sha256, writeAtomic } from '../src/lib/server/fsx.js';
 import './cli.mjs'; // Node >= 26 guard (main() below runs under import.meta.main)
 import { enrichmentCoverage } from './d2nodes.mjs';
@@ -111,9 +111,6 @@ export function projectVisibility() {
 
 /** The portfolio owner's GitHub account — anything else is a third-party upstream. */
 const OWNER = process.env.ATLAS_GITHUB_OWNER ?? 'j4qfrost';
-
-// Internal project names that are also ordinary words — too noisy to treat as a leak.
-const GENERIC_NAMES = new Set(['notes']);
 
 /**
  * Public-view leak guard (mirrors scrubForPublic in src/lib/views.ts): a diagram owned by a

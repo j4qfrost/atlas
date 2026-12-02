@@ -5,7 +5,6 @@ import {
   saveDiagramSource,
   sha256
 } from '$lib/server/diagrams';
-import { assertSameOrigin } from '$lib/server/sameOrigin';
 import { error, json } from '@sveltejs/kit';
 
 // The editor's read/write surface. Internal view + editing enabled only (every call below
@@ -28,8 +27,7 @@ export const GET = async ({ params }) => {
  * Save + render synchronously → { ok, v, title, caption, sha } | { ok: false, error, sha }.
  * Optional `baseSha` (string, or null for "expected new") turns on 409 conflict detection.
  */
-export const PUT = async ({ params, request, url }) => {
-  assertSameOrigin(request, url);
+export const PUT = async ({ params, request }) => {
   const body = (await request.json().catch(() => null)) as {
     source?: unknown;
     baseSha?: unknown;
@@ -42,8 +40,7 @@ export const PUT = async ({ params, request, url }) => {
   return json({ ...r, sha: sha256(written) });
 };
 
-export const DELETE = async ({ params, request, url }) => {
-  assertSameOrigin(request, url);
+export const DELETE = async ({ params }) => {
   await deleteDiagram(params.project, params.name);
   return json({ ok: true });
 };

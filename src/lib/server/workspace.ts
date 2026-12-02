@@ -1,6 +1,7 @@
 // Server-only: the workspace notes area — a place for operational notes to live, plus the
-// GoDaddy → Cloudflare migration tracker. INTERNAL-ONLY (the routes call requireOwner()); this
-// module is the only write surface in atlas, so it never runs on the public deploy.
+// GoDaddy → Cloudflare migration tracker. OWNER-ONLY: every exported private reader/writer calls
+// requireOwner() itself (404 for anyone else), so no route can forget the gate. Only
+// publicReports() / readPublicReport() are open, and they return `public: true` reports alone.
 //
 // Notes are flat markdown files under ATLAS_WORKSPACE_DIR. The migration tracker reads the
 // existing operational workspace at ATLAS_MIGRATION_DIR (~/Projects/_ops-tracker) live.
@@ -15,6 +16,7 @@ import {
   parseInventory
 } from '$lib/migration';
 import { marked } from 'marked';
+import { requireOwner } from './data';
 
 const WORKSPACE_DIR =
   process.env.ATLAS_WORKSPACE_DIR ?? join(homedir(), 'Projects', 'atlas', 'workspace');
@@ -100,6 +102,7 @@ async function listMarkdownDir(dir: string): Promise<MdFile[]> {
 }
 
 export async function listNotes(): Promise<NoteMeta[]> {
+  requireOwner();
   return (await listMarkdownDir(WORKSPACE_DIR)).map(({ slug, markdown, updated }) => ({
     slug,
     title: titleOf(slug, markdown),
@@ -108,12 +111,14 @@ export async function listNotes(): Promise<NoteMeta[]> {
 }
 
 export async function readNote(slug: string): Promise<Note | null> {
+  requireOwner();
   const f = await readMd(WORKSPACE_DIR, slug);
   if (!f) return null;
   return { ...f, title: titleOf(slug, f.markdown), html: await marked.parse(f.markdown) };
 }
 
 export async function writeNote(slug: string, markdown: string): Promise<void> {
+  requireOwner();
   const { mkdir } = await import('node:fs/promises');
   await mkdir(WORKSPACE_DIR, { recursive: true });
   await writeFile(mdPath(WORKSPACE_DIR, slug), markdown, 'utf8');
@@ -156,24 +161,35 @@ function reportMeta({ slug, markdown, updated }: MdFile): ReportMeta & { body: s
   return { slug, title: titleOf(slug, body), updated, public: isPublic, body };
 }
 
-/** All reports (private + public), newest first. Internal surfaces only. */
-export async function listReports(): Promise<ReportMeta[]> {
+async function allReports(): Promise<ReportMeta[]> {
   return (await listMarkdownDir(REPORTS_DIR)).map((f) => {
     const { body: _, ...meta } = reportMeta(f);
     return meta;
   });
 }
 
-/** Only the reports marked `public: true` — the safe set for the public `/reports` route. */
-export async function publicReports(): Promise<ReportMeta[]> {
-  return (await listReports()).filter((r) => r.public);
+/** All reports (private + public), newest first. Owner only. */
+export async function listReports(): Promise<ReportMeta[]> {
+  requireOwner();
+  return allReports();
 }
 
-export async function readReport(slug: string): Promise<Report | null> {
+/** Only the reports marked `public: true` — the safe set for the public `/reports` route. */
+export async function publicReports(): Promise<ReportMeta[]> {
+  return (await allReports()).filter((r) => r.public);
+}
+
+async function reportFile(slug: string): Promise<Report | null> {
   const f = await readMd(REPORTS_DIR, slug);
   if (!f) return null;
   const { body, ...meta } = reportMeta(f);
   return { ...meta, html: await marked.parse(body) };
+}
+
+/** One report, private or public. Owner only. */
+export async function readReport(slug: string): Promise<Report | null> {
+  requireOwner();
+  return reportFile(slug);
 }
 
 /**
@@ -182,7 +198,7 @@ export async function readReport(slug: string): Promise<Report | null> {
  * (mirrors publicProjectForRoot for the /s share cards).
  */
 export async function readPublicReport(slug: string): Promise<Report | null> {
-  const r = await readReport(slug);
+  const r = await reportFile(slug);
   return r?.public ? r : null;
 }
 
@@ -205,6 +221,7 @@ async function readMaybe(path: string): Promise<string> {
 
 /** Read the live migration workspace (~/Projects/_ops-tracker) and render its docs. */
 export async function readMigration(): Promise<MigrationData> {
+  requireOwner();
   const [inventoryCsv, runbook, readme, pilot] = await Promise.all([
     readMaybe(join(MIGRATION_DIR, 'inventory.csv')),
     readMaybe(join(MIGRATION_DIR, 'runbook.md')),

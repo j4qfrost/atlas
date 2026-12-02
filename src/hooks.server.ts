@@ -1,5 +1,7 @@
 // Global request gate.
 //
+// 0. CSRF: a state-changing request from another site is refused before anything else
+//    (sameOrigin.ts) — one rule for every POST/PUT/DELETE, so a new write route is covered.
 // 1. Optional HTTP Basic Auth (ATLAS_BASIC_PASSWORD) — a shared password in front of everything
 //    except the public share cards. Unchanged.
 // 2. OAuth mode (ATLAS_AUTH_SECRET set): ONE instance serves every audience. The viewer is
@@ -9,6 +11,7 @@
 //    instance keeps the old per-process ATLAS_VIEW behavior.
 
 import { checkBasicAuth } from '$lib/server/auth';
+import { isCrossSiteWrite } from '$lib/server/sameOrigin';
 import { currentView } from '$lib/server/data';
 import { Access } from '$lib/server/access';
 import { authEnabled } from '$lib/server/oauth';
@@ -56,6 +59,10 @@ function isPublicShareGet(method: string, pathname: string): boolean {
 
 export const handle: Handle = async ({ event, resolve }) => {
   const https = event.url.protocol === 'https:';
+  if (isCrossSiteWrite(event.request, event.url)) {
+    const res = new Response('cross-site write refused', { status: 403 });
+    return finish(res, event.url.pathname, https, { noStore: true, vary: false });
+  }
   const pass = process.env.ATLAS_BASIC_PASSWORD;
   if (pass && !isPublicShareGet(event.request.method, event.url.pathname)) {
     const user = process.env.ATLAS_BASIC_USER ?? 'guest';

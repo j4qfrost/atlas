@@ -1,7 +1,7 @@
 // Pure shaping helpers for the detail and groups pages. Kept out of the +page.server.ts load
 // functions so they can be unit-tested without the SvelteKit runtime.
 
-import { namesRe } from './merge.js';
+import { GENERIC_NAMES, namesRe } from './merge.js';
 import type { Neighbor, ProjectRecord } from './types.js';
 
 /** A neighbour enriched with the target record (when it exists in the current view). */
@@ -50,9 +50,6 @@ export function scrubForPublic(
   };
 }
 
-// Internal project names that are also ordinary English words — redacting them would mangle prose.
-const GENERIC = new Set(['notes', 'forge']);
-
 /**
  * Free text (the blurb) can name a sibling project. Visibility is decided by the remotes, so a
  * project can turn public while its text still mentions a private one ("MIDI/OSC-bridged with
@@ -60,7 +57,7 @@ const GENERIC = new Set(['notes', 'forge']);
  */
 export function redactNames(text: string, internalNames: readonly string[]): string {
   const re = namesRe(
-    internalNames.filter((n) => !GENERIC.has(n)),
+    internalNames.filter((n) => !GENERIC_NAMES.has(n)),
     'gi'
   );
   return text.replace(re, '$1a private project');

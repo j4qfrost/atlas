@@ -28,7 +28,7 @@ import {
 import { currentView, readableNames } from './data';
 import { findDiagram, readVisibleSource } from './diagrams';
 import { readJson, sha256, writeAtomic } from './fsx.js';
-import { namesRe } from '$lib/merge.js';
+import { GENERIC_NAMES, namesRe } from '$lib/merge.js';
 
 const DIR = process.env.ATLAS_EXPLAIN_DIR ?? join(ROOT, '.explain-cache');
 const API = process.env.ATLAS_EXPLAIN_API ?? 'http://127.0.0.1:8087';
@@ -154,19 +154,12 @@ function version(x: Explanation): Version {
  * Per-viewer scrub: an explanation may quote docs that name projects this viewer can't read.
  * Drop citations from repos outside `readable`, and withhold the explanation entirely if its
  * text names a hidden project (same rule as the diagram leak gate). `'all'` = sees everything.
- * Without a set, falls back to the public portfolio.
  */
-export function scrubForView(
-  x: Explanation,
-  readable: 'all' | ReadonlySet<string> | 'public' | 'internal'
-): Explanation | null {
-  if (readable === 'all' || readable === 'internal') return x;
-  const vis = projectVisibility();
-  const can =
-    readable === 'public'
-      ? new Set([...vis].filter(([, v]) => v === 'public').map(([n]) => n))
-      : readable;
-  const hidden = [...vis].filter(([n]) => !can.has(n) && n !== 'notes').map(([n]) => n);
+export function scrubForView(x: Explanation, can: 'all' | ReadonlySet<string>): Explanation | null {
+  if (can === 'all') return x;
+  const hidden = [...projectVisibility().keys()].filter(
+    (n) => !can.has(n) && !GENERIC_NAMES.has(n)
+  );
   const text = [x.summary, ...x.details].join(' ');
   if (namesRe(hidden).test(text)) return null;
   return { ...x, citations: x.citations.filter((c) => can.has(c.repo)) };
