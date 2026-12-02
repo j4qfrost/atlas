@@ -53,6 +53,13 @@ export function projectForRoot(root, projects) {
 }
 
 /**
+ * Internal project names that are also ordinary words, so every leak gate and redactor ignores
+ * them (one list: the gates used to disagree about `forge`). Keep it minimal — each entry is a
+ * name the gates will let through.
+ */
+export const GENERIC_NAMES = new Set(['notes']);
+
+/**
  * Whole-word, case-insensitive match of any of `names` (project slugs) in free text — the one
  * rule every leak gate and redactor shares. Group 1 is the character before the name; nothing
  * after it is consumed. An empty list matches nothing.

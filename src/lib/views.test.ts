@@ -110,6 +110,8 @@ describe('redactNames (public free text)', () => {
     expect(redactNames('Marjoram drives the lights', ['marjoram'])).toBe(
       'a private project drives the lights'
     );
-    expect(redactNames('a forge of ideas', ['forge'])).toBe('a forge of ideas');
+    // GENERIC_NAMES (merge.js) are ordinary words every gate ignores; anything else is redacted
+    expect(redactNames('see the release notes', ['notes'])).toBe('see the release notes');
+    expect(redactNames('costs from forge', ['forge'])).toBe('costs from a private project');
   });
 });

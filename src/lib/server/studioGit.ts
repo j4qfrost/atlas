@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { error } from '@sveltejs/kit';
 import { SEGMENT_RE, root } from '../../../scripts/diagrams.mjs';
 import type { FileStatus, GitState } from '$lib/studio/types';
-import { assertEditable, canEdit } from './diagrams';
+import { assertCanEdit, assertEditable, canEdit } from './diagrams';
 import { requestContext } from './requestView';
 import { authEnv, pushMode, studioBase } from './studioRoot';
 
@@ -145,9 +145,7 @@ export async function gitState(): Promise<GitState> {
 
 /** Unified diff of one diagram source against HEAD (untracked → whole file as added). */
 export async function diagramDiff(owner: string, name: string): Promise<string> {
-  await assertEditable();
-  if (!SEGMENT_RE.test(owner) || !SEGMENT_RE.test(name) || !canEdit(owner))
-    throw error(404, 'Not found');
+  await assertCanEdit(owner, name);
   const rel = `diagrams/${owner}/${name}.d2`;
   const tracked = (await git('ls-files', '--error-unmatch', '--', rel)).code === 0;
   if (tracked) return (await git('diff', '--no-color', 'HEAD', '--', rel)).stdout;

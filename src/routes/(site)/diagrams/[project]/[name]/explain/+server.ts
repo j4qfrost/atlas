@@ -1,7 +1,6 @@
 import { EVENTS, type ExplainEvent } from '$lib/explainPolicy';
 import { explain, signal } from '$lib/server/explain';
 import { RateLimiter, enforce } from '$lib/server/rateLimit';
-import { assertSameOrigin } from '$lib/server/sameOrigin';
 import { error, json } from '@sveltejs/kit';
 
 // Node explanations for the diagram viewer's right-click "Explain". View-gated like every
@@ -23,8 +22,7 @@ export const GET = async ({ params, url, request, getClientAddress }) => {
   return json(r, { headers: { 'cache-control': 'private, no-store' } });
 };
 
-export const POST = async ({ params, request, url, getClientAddress }) => {
-  assertSameOrigin(request, url);
+export const POST = async ({ params, request, getClientAddress }) => {
   let body: { node?: unknown; event?: unknown; session?: unknown };
   try {
     body = await request.json();
