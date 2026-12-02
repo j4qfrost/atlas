@@ -105,7 +105,7 @@ function update<T>(owner: string, name: string, fn: (s: DiagramStore) => T): Pro
 function updateMeta<T>(fn: (m: Meta) => T): Promise<T> {
   return serial('_meta.json', async () => {
     const m = await readStore<Meta>('_meta.json', { queue: [], rebuildDay: '', rebuildsToday: 0 });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = Temporal.Now.plainDateISO('UTC').toString();
     if (m.rebuildDay !== today) {
       m.rebuildDay = today;
       m.rebuildsToday = 0;
@@ -169,7 +169,7 @@ export function scrubForView(
   const text = [x.summary, ...x.details].join(' ');
   if (
     hidden.some((n) =>
-      new RegExp(`(^|[^a-z0-9_-])${n.replace(/-/g, '\\-')}($|[^a-z0-9_-])`, 'i').test(text)
+      new RegExp(`(^|[^a-z0-9_-])${RegExp.escape(n)}($|[^a-z0-9_-])`, 'i').test(text)
     )
   ) {
     return null;

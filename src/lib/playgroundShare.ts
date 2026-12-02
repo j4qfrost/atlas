@@ -7,12 +7,7 @@ export const MAX_SOURCE = 64 * 1024;
 export async function encodeShare(source: string): Promise<string> {
   const deflated = new Response(source).body?.pipeThrough(new CompressionStream('deflate-raw'));
   const packed = new Uint8Array(await new Response(deflated).arrayBuffer());
-  let bin = '';
-  // chunked: spreading a large array into fromCharCode overflows the call stack
-  for (let i = 0; i < packed.length; i += 0x8000) {
-    bin += String.fromCharCode(...packed.subarray(i, i + 0x8000));
-  }
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return packed.toBase64({ alphabet: 'base64url', omitPadding: true });
 }
 
 /** The source in a `#d2=` fragment, or null when absent / malformed / oversized. */
@@ -20,9 +15,7 @@ export async function decodeShare(hash: string): Promise<string | null> {
   const m = /^#?d2=([A-Za-z0-9_-]{1,200000})$/.exec(hash);
   if (!m) return null;
   try {
-    const packed = Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), (c) =>
-      c.charCodeAt(0)
-    );
+    const packed = Uint8Array.fromBase64(m[1], { alphabet: 'base64url' });
     const reader = new Response(packed).body
       ?.pipeThrough(new DecompressionStream('deflate-raw'))
       .getReader();

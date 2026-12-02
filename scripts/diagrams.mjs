@@ -14,15 +14,14 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { readJson, readJsonSync, sha256 } from '../src/lib/server/fsx.js';
-import { isMain } from './cli.mjs';
+import './cli.mjs'; // Node >= 26 guard (main() below runs under import.meta.main)
 import { ENGINES, pickLayout, pinnedEngine, scoreSvg } from './untangle.mjs';
 
 // The atlas root. From the CLI / vite plugin this file sits in scripts/; once the SvelteKit server
 // bundles it (the live editor renders on save) import.meta.url points into build/, so fall back to
 // ATLAS_ROOT or the working directory (both deploys run from the atlas root).
-const HERE = dirname(fileURLToPath(import.meta.url));
+const HERE = import.meta.dirname;
 export const ROOT = process.env.ATLAS_ROOT
   ? resolve(process.env.ATLAS_ROOT)
   : basename(HERE) === 'scripts'
@@ -616,6 +615,6 @@ async function main(argv) {
   if (failed) process.exit(1);
 }
 
-if (isMain(import.meta.url)) {
+if (import.meta.main) {
   await main(process.argv.slice(2));
 }

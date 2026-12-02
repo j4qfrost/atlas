@@ -16,9 +16,8 @@ const ENTITIES = { '&gt;': '>', '&lt;': '<', '&amp;': '&', '&quot;': '"', '&#39;
 export function decodeId(cls) {
   if (cls.length < 2 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cls)) return null;
   try {
-    const bin = atob(cls);
-    if (btoa(bin) !== cls) return null; // canonical only
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    // strict: padding required, no stray bits; only canonical base64 is an id
+    const bytes = Uint8Array.fromBase64(cls, { lastChunkHandling: 'strict' });
     const s = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (!/^[\x20-\x7e\u00a0-\uffff]+$/.test(s)) return null;
     return s.replace(/&(gt|lt|amp|quot|#39);/g, (m) => ENTITIES[m] ?? m);
@@ -33,5 +32,5 @@ export function decodeId(cls) {
  */
 export function encodeId(id) {
   const html = id.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return btoa(String.fromCharCode(...new TextEncoder().encode(html))); // ids are short
+  return new TextEncoder().encode(html).toBase64();
 }

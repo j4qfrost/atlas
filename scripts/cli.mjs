@@ -1,10 +1,15 @@
-// Boilerplate shared by the scripts/ CLIs.
+// Boilerplate shared by the scripts/ CLIs. Each runs its main() under `if (import.meta.main)`.
 
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+
+// On older Node `import.meta.main` is undefined, so every script would silently skip main()
+// (and a timer like forge's atlas-sync-private would "succeed" having done nothing).
+if (Number.parseInt(process.versions.node, 10) < 26) {
+  throw new Error(`atlas needs Node >= 26 (this is ${process.version})`);
+}
 
 /** The atlas checkout (this file lives in scripts/). */
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const ROOT = resolve(import.meta.dirname, '..');
 
 /**
  * The value after `--name` on the command line, else `fallback`.
@@ -15,10 +20,3 @@ export function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 && i + 1 < process.argv.length ? process.argv[i + 1] : fallback;
 }
-
-/**
- * True when the module at `metaUrl` (pass `import.meta.url`) is the script node was asked to run.
- * @param {string} metaUrl
- */
-export const isMain = (metaUrl) =>
-  !!process.argv[1] && resolve(process.argv[1]) === fileURLToPath(metaUrl);
