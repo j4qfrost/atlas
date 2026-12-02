@@ -99,9 +99,9 @@ frame -> svg: render
     }
   }
 
-  function setSource(doc: string, reset = true) {
+  function setSource(doc: string) {
     source = doc.slice(0, MAX_SOURCE);
-    if (reset) editor?.reset(KEY, source);
+    editor?.reset(KEY, source);
     schedule(0);
   }
 

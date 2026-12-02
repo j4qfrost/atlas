@@ -55,6 +55,6 @@ describe('ciStatus (Forgejo Actions)', () => {
 
   it('fails (not offline) on an HTTP error', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('nope', { status: 404 })));
-    expect(await ciStatus('x')).toEqual({ ok: false, reason: 'runs http 404' });
+    expect(await ciStatus('x')).toEqual({ ok: false, reason: 'http 404' });
   });
 });

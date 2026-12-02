@@ -3,11 +3,8 @@
 
   let { data, form } = $props();
   let editing = $state(false);
-  // Seeded + reset from the loaded note whenever it changes (incl. initial load).
-  let draft = $state('');
-  $effect(() => {
-    draft = data.note.markdown;
-  });
+  // Editable copy of the loaded note; re-seeded whenever the note changes.
+  let draft = $derived(data.note.markdown);
 </script>
 
 <svelte:head><title>atlas — {data.note.title}</title></svelte:head>

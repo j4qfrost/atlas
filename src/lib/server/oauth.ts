@@ -21,7 +21,7 @@
 //                                 http://forgejo:3000 inside the box's docker network, where the
 //                                 public hostname resolves to a self-signed in-network proxy)
 
-import { createHash } from 'node:crypto';
+import { sha256 } from './fsx.js';
 
 export type ProviderId = 'forgejo' | 'github' | 'discord';
 
@@ -199,8 +199,7 @@ export function isAllowed(
 export const redirectUri = (origin: string, id: ProviderId) =>
   `${trimSlash(env('ATLAS_ORIGIN') ?? origin)}/auth/callback/${id}`;
 
-export const pkceChallenge = (verifier: string) =>
-  createHash('sha256').update(verifier).digest('base64url');
+export const pkceChallenge = (verifier: string) => sha256(verifier, 'base64url');
 
 export function authorizeUrl(
   id: ProviderId,

@@ -17,6 +17,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { sha256 } from '../src/lib/server/fsx.js';
+import { SEGMENT_RE } from './diagrams.mjs';
 import { trackedPaths } from './git-index.mjs';
 
 export const WORKSPACE = resolve(
@@ -26,7 +27,6 @@ const MAX_FILE = 256 * 1024;
 const MAX_SNIPPET = 1200;
 const MAX_TOTAL = 7000;
 const MAX_SNIPPETS = 8;
-const SLUG_RE = /^_?[a-z0-9][a-z0-9-]{0,79}$/;
 const SKIP_RE =
   /(^|\/)(\.env[^/]*|.*secret.*|.*credential.*|.*\.(pem|key|p12|pfx|lock)|package-lock\.json|pnpm-lock\.yaml)$/i;
 const SECRET_LINE_RE =
@@ -34,7 +34,7 @@ const SECRET_LINE_RE =
 
 /** ~/Projects/<p> or ~/Projects/benchmarks/<p>; null for namespaces / unknown slugs. */
 export function projectRoot(project, root = WORKSPACE) {
-  if (!SLUG_RE.test(project ?? '')) return null;
+  if (!SEGMENT_RE.test(project ?? '')) return null;
   for (const p of [join(root, project), join(root, 'benchmarks', project)]) {
     if (existsSync(join(p, '.git'))) return p;
   }

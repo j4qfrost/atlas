@@ -6,7 +6,7 @@
 // When TSUZUKI_URL is unset the integration is a no-op ('stub') — atlas renders an
 // "offline" state and CI stays green without a live server.
 
-import { type IntegrationResult, fail, ok, safeFetch } from './types.js';
+import { type IntegrationResult, fail, fetchJson, ok, safeFetch } from './types.js';
 
 /** One produced resume, mirroring tsuzuki's resumes-manifest.json entries. */
 export interface ResumeEntry {
@@ -38,16 +38,9 @@ export async function resumeManifest(): Promise<IntegrationResult<ResumesManifes
   const base = process.env.TSUZUKI_URL;
   if (!base) return fail('stub');
 
-  const res = await safeFetch(`${base}/resumes-manifest.json`);
-  if (!res) return fail('unreachable', true);
-  if (!res.ok) return fail(`http ${res.status}`);
-  try {
-    const data = (await res.json()) as ResumesManifest;
-    if (!Array.isArray(data.resumes)) return fail('invalid manifest');
-    return ok(data);
-  } catch {
-    return fail('invalid json');
-  }
+  const r = await fetchJson<ResumesManifest>(`${base}/resumes-manifest.json`);
+  if (!r.ok) return r;
+  return Array.isArray(r.data.resumes) ? r : fail('invalid manifest');
 }
 
 /** Raw PDF bytes for one resume by filename; fails (never throws) on any miss.

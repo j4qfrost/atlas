@@ -7,13 +7,14 @@
 // Run with `pnpm sync`. Source root is ATLAS_WORKSPACE_ROOT (default: the parent dir, i.e.
 // ~/Projects when atlas lives at ~/Projects/atlas).
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import YAML from 'yaml';
 import { githubFromGitConfig, isShowcaseCandidate, mergeProjects } from '../src/lib/merge.js';
+import { writeAtomicSync } from '../src/lib/server/fsx.js';
+import { ROOT as appRoot } from './cli.mjs';
 import { resolveReadable } from './public-check.mjs';
 
-const appRoot = resolve(import.meta.dirname, '..');
 const workspace = resolve(appRoot, process.env.ATLAS_WORKSPACE_ROOT ?? '..');
 const dataDir = join(appRoot, 'data');
 
@@ -85,9 +86,8 @@ async function main() {
     if (entry && Array.isArray(entry.vec)) embeddings[name] = entry.vec;
   }
 
-  if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
-  writeFileSync(join(dataDir, 'projects.json'), `${JSON.stringify(projects, null, 2)}\n`);
-  writeFileSync(join(dataDir, 'embeddings.json'), `${JSON.stringify(embeddings)}\n`);
+  writeAtomicSync(join(dataDir, 'projects.json'), `${JSON.stringify(projects, null, 2)}\n`);
+  writeAtomicSync(join(dataDir, 'embeddings.json'), `${JSON.stringify(embeddings)}\n`);
 
   const pub = projects.filter((p) => p.visibility === 'public').length;
   console.log(

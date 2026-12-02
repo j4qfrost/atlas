@@ -17,10 +17,16 @@ import type { ProjectRecord, Visibility } from '../types.js';
 
 const ALL = projectsData as unknown as ProjectRecord[];
 
-/** Names of public-visibility projects — the only names allowed to surface in the public view. */
-function publicNames(): Set<string> {
-  return new Set(ALL.filter((p) => p.visibility === 'public').map((p) => p.name));
-}
+/**
+ * Every public-visibility project, scrubbed for the public view. Static per process (the snapshot
+ * is), so built once.
+ */
+const PUBLIC_PROJECTS = (() => {
+  const pub = ALL.filter((p) => p.visibility === 'public');
+  const names = new Set(pub.map((p) => p.name));
+  const internal = ALL.filter((p) => p.visibility !== 'public').map((p) => p.name);
+  return pub.map((p) => scrubForPublic(p, names, internal));
+})();
 
 /**
  * The coarse view: 'internal' = the viewer sees everything (owner / site admin); 'public' = the
@@ -52,6 +58,9 @@ export function requireOwner(): void {
   if (!currentAccess().owner) throw error(404, 'Not found');
 }
 
+/** Scrubbed record sets by grant key; bounded (insertion-order eviction). */
+const SCRUBBED = new Map<string, ProjectRecord[]>();
+
 /**
  * All projects the viewer can read, sorted by name (already sorted in the snapshot). Anything
  * short of "sees everything" is scrubbed of cross-references to projects the viewer can't read
@@ -62,15 +71,24 @@ export function loadProjects(): ProjectRecord[] {
     const access = currentAccess();
     if (access.isSiteAdmin || access.owner) return ALL;
     const readable = ALL.filter((p) => atLeast(access.project(p), 'read'));
-    const names = new Set(readable.map((p) => p.name));
-    const hidden = ALL.filter((p) => !names.has(p.name)).map((p) => p.name);
-    return readable.map((p) => {
-      const scrubbed = scrubForPublic(p, names, hidden);
-      // the internal annotation is fine for someone Forgejo lets write the project
-      return atLeast(access.project(p), 'write') && p.notes
-        ? { ...scrubbed, notes: p.notes }
-        : scrubbed;
-    });
+    // the internal annotation is fine for someone Forgejo lets write the project
+    const writers = new Set(
+      readable.filter((p) => p.notes && atLeast(access.project(p), 'write')).map((p) => p.name)
+    );
+    // The scrubbed set depends only on these two name sets (anonymous viewers all share one).
+    const key = `${readable.map((p) => p.name)}|${[...writers]}`;
+    let out = SCRUBBED.get(key);
+    if (!out) {
+      const names = new Set(readable.map((p) => p.name));
+      const hidden = ALL.filter((p) => !names.has(p.name)).map((p) => p.name);
+      out = readable.map((p) => {
+        const scrubbed = scrubForPublic(p, names, hidden);
+        return writers.has(p.name) ? { ...scrubbed, notes: p.notes } : scrubbed;
+      });
+      if (SCRUBBED.size >= 64) SCRUBBED.delete(SCRUBBED.keys().next().value as string);
+      SCRUBBED.set(key, out);
+    }
+    return out;
   });
 }
 
@@ -78,10 +96,6 @@ export function loadProjects(): ProjectRecord[] {
 export function readableNames(): Set<string> {
   return perRequest('readable', () => new Set(loadProjects().map((p) => p.name)));
 }
-
-/** Names of every project that is NOT public — redacted from public free text. */
-const internalNames = (): string[] =>
-  ALL.filter((p) => p.visibility !== 'public').map((p) => p.name);
 
 /** One project by name, or undefined — respects the viewer's grants. */
 export function findProject(name: string): ProjectRecord | undefined {
@@ -94,10 +108,7 @@ export function findProject(name: string): ProjectRecord | undefined {
  * when the viewer happens to be signed in.
  */
 export function publicProjects(): ProjectRecord[] {
-  const pub = publicNames();
-  return ALL.filter((p) => p.visibility === 'public').map((p) =>
-    scrubForPublic(p, pub, internalNames())
-  );
+  return PUBLIC_PROJECTS;
 }
 
 /**

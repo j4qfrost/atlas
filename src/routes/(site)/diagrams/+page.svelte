@@ -16,11 +16,7 @@
     );
   };
 
-  const groupBy = (list: D[]) =>
-    list.reduce<Record<string, D[]>>((acc, d) => {
-      (acc[d.project] ??= []).push(d);
-      return acc;
-    }, {});
+  const groupBy = (list: D[]) => Object.groupBy(list, (d) => d.project) as Record<string, D[]>;
 
   const nsKeys = $derived(Object.keys(data.namespaces));
   const filtered = $derived(data.diagrams.filter(match));

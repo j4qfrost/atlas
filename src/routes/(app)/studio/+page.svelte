@@ -86,9 +86,7 @@
     const list = entries.filter(
       (e) => !q || `${e.project}/${e.name} ${e.title}`.toLowerCase().includes(q)
     );
-    const by = new Map<string, StudioEntry[]>();
-    for (const e of list) by.set(e.project, [...(by.get(e.project) ?? []), e]);
-    return [...by.entries()].sort(
+    return [...Map.groupBy(list, (e) => e.project)].sort(
       ([a], [b]) =>
         Number(!nsKeys.includes(a)) - Number(!nsKeys.includes(b)) || a.localeCompare(b)
     );

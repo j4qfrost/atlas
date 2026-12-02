@@ -13,13 +13,14 @@
 //   node scripts/explain-server.mjs            # PORT=8087 HOST=127.0.0.1
 
 import { createServer } from 'node:http';
+import './cli.mjs'; // Node >= 26 guard (server starts under import.meta.main)
+import { SEGMENT_RE } from './diagrams.mjs';
 import { gatherContext } from './explain-context.mjs';
 import { explainNode } from './explain-core.mjs';
 
 const PORT = Number(process.env.PORT ?? 8087);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const TOKEN = process.env.ATLAS_EXPLAIN_TOKEN ?? '';
-const SLUG = /^_?[a-z0-9][a-z0-9-]{0,79}$/;
 
 let busy = 0;
 const MAX_BUSY = 1;
@@ -27,7 +28,8 @@ const MAX_BUSY = 1;
 /** Shape-check a descriptor from the network before it reaches retrieval. */
 export function checkDescriptor(d) {
   if (!d || typeof d !== 'object') return 'descriptor required';
-  if (!SLUG.test(d.project ?? '') || !SLUG.test(d.repo ?? '')) return 'bad project/repo';
+  if (!SEGMENT_RE.test(d.project ?? '') || !SEGMENT_RE.test(d.repo ?? ''))
+    return 'bad project/repo';
   if (typeof d.id !== 'string' || d.id.length > 300) return 'bad id';
   if (typeof d.label !== 'string' || d.label.length > 600) return 'bad label';
   for (const a of [...(d.anchors?.src ?? []), ...(d.anchors?.doc ?? [])]) {
@@ -87,6 +89,6 @@ export const server = createServer(async (req, res) => {
   }
 });
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.main) {
   server.listen(PORT, HOST, () => console.log(`explain-server on http://${HOST}:${PORT}`));
 }

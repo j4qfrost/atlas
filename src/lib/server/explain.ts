@@ -28,6 +28,7 @@ import {
 import { currentView, readableNames } from './data';
 import { findDiagram, readVisibleSource } from './diagrams';
 import { readJson, sha256, writeAtomic } from './fsx.js';
+import { namesRe } from '$lib/merge.js';
 
 const DIR = process.env.ATLAS_EXPLAIN_DIR ?? join(ROOT, '.explain-cache');
 const API = process.env.ATLAS_EXPLAIN_API ?? 'http://127.0.0.1:8087';
@@ -167,13 +168,7 @@ export function scrubForView(
       : readable;
   const hidden = [...vis].filter(([n]) => !can.has(n) && n !== 'notes').map(([n]) => n);
   const text = [x.summary, ...x.details].join(' ');
-  if (
-    hidden.some((n) =>
-      new RegExp(`(^|[^a-z0-9_-])${RegExp.escape(n)}($|[^a-z0-9_-])`, 'i').test(text)
-    )
-  ) {
-    return null;
-  }
+  if (namesRe(hidden).test(text)) return null;
   return { ...x, citations: x.citations.filter((c) => can.has(c.repo)) };
 }
 

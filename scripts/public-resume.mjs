@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { namesRe } from '../src/lib/merge.js';
 import { readJsonSync, sha256, writeAtomicSync } from '../src/lib/server/fsx.js';
 import { ROOT, arg } from './cli.mjs';
 
@@ -65,8 +66,7 @@ export function verifyText(text, policy, { internalNames = [], location = null }
   const allowed = new Set(policy.allowInternalNames.map((n) => n.toLowerCase()));
   for (const n of internalNames) {
     if (allowed.has(n.toLowerCase())) continue;
-    const re = new RegExp(`(^|[^a-z0-9_-])${RegExp.escape(n)}($|[^a-z0-9_-])`, 'i');
-    if (re.test(flat))
+    if (namesRe([n]).test(flat))
       problems.push(`internal project "${n}" named — add it to allowInternalNames to publish`);
   }
   return problems;

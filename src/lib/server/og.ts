@@ -5,6 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 import satori from 'satori';
+import { redirect } from '@sveltejs/kit';
+import type { ProjectRecord } from '$lib/types';
 
 const REGULAR_CANDIDATES = [
   '/usr/share/fonts/liberation/LiberationSans-Regular.ttf',
@@ -107,4 +109,34 @@ export async function renderCard(spec: CardSpec): Promise<ArrayBuffer | null> {
   // Copy out of the Node Buffer into a standalone ArrayBuffer so the Web Response accepts it
   // without TS's BufferSource/SharedArrayBuffer friction.
   return png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer;
+}
+
+/** Rendered cards by eyebrow + project; the inputs are static public-project fields. */
+const CARDS = new Map<string, ArrayBuffer>();
+
+/**
+ * The OG image response for a public project's card (cached per process), or a redirect to the
+ * static default when there is no project or no font to render with.
+ */
+export async function cardResponse(
+  project: ProjectRecord | undefined,
+  eyebrow: string
+): Promise<Response> {
+  if (!project) redirect(302, '/og-default.png');
+  const key = `${eyebrow}\0${project.name}`;
+  let png = CARDS.get(key);
+  if (!png) {
+    const fresh = await renderCard({
+      eyebrow,
+      title: project.name,
+      subtitle: project.stack,
+      blurb: project.blurb
+    });
+    if (!fresh) redirect(302, '/og-default.png');
+    CARDS.set(key, fresh);
+    png = fresh;
+  }
+  return new Response(png, {
+    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600' }
+  });
 }
