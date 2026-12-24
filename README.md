@@ -149,6 +149,14 @@ the only filesystem write surface in atlas, so it never runs publicly). It holds
   files in `_ops-tracker/`; the tracker reflects them on reload. Parsing is pure +
   unit-tested (`src/lib/migration.ts`).
 
+## Deployment checklists (owner only)
+
+`/workspace/deployments/<project>` tracks a project's release tasks (Playtest's Cloudflare
+launch today). Task state is stored with Node 26's built-in `node:sqlite` in `ATLAS_DEPLOY_DIR`.
+An optional panel checks Cloudflare metadata (D1, Access apps, Worker domains) with a
+**read-only** token or a private Cloudflare OAuth grant. Atlas never deploys, activates
+content or receives write scopes. Setup: [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
+
 ## Password protection
 
 The whole app sits behind HTTP Basic Auth (`src/hooks.server.ts`), enabled **only** when

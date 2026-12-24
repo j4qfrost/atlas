@@ -1,0 +1,97 @@
+// Cloudflare management API, not Cloudflare Access login for a deployed app.
+// Only server-selected resources and fixed read endpoints; never proxy response bodies.
+import { fail, fetchJson, ok, type IntegrationResult } from './types';
+
+export type CloudTarget = {
+  account: string;
+  d1: { id: string; name: string };
+  services: { worker: string; host: string; application: string; audience: string }[];
+};
+export type Finding = { label: string; status: 'match' | 'mismatch' | 'unknown'; detail: string };
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+
+export function targetFor(
+  project: string,
+  source = process.env.ATLAS_CF_TARGETS
+): CloudTarget | null {
+  try {
+    const t: CloudTarget = JSON.parse(source ?? '{}')[project];
+    if (
+      !t ||
+      !/^[a-f0-9]{32}$/i.test(t.account) ||
+      !uuid.test(t.d1.id) ||
+      !t.d1.name ||
+      !Array.isArray(t.services) ||
+      !t.services.length ||
+      t.services.length > 8
+    )
+      return null;
+    for (const item of t.services) {
+      if (
+        !uuid.test(item.application) ||
+        !/^[a-f0-9]{64}$/i.test(item.audience) ||
+        !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(item.host) ||
+        !/^[a-z0-9-]+$/.test(item.worker)
+      )
+        return null;
+    }
+    for (const key of ['host', 'application', 'audience', 'worker'] as const) {
+      if (new Set(t.services.map((s) => s[key])).size !== t.services.length) return null;
+    }
+    return t;
+  } catch {
+    return null;
+  }
+}
+
+async function read<T>(
+  target: CloudTarget,
+  token: string,
+  path: string
+): Promise<IntegrationResult<T>> {
+  const r = await fetchJson<{ success: boolean; result: T }>(
+    `https://api.cloudflare.com/client/v4/accounts/${target.account}/${path}`,
+    { method: 'GET', redirect: 'error', headers: { authorization: `Bearer ${token}` } }
+  );
+  if (!r.ok) return r;
+  return r.data?.success === true && r.data.result != null
+    ? ok(r.data.result)
+    : fail('invalid response');
+}
+
+export async function inspectCloudflare(target: CloudTarget, token: string): Promise<Finding[]> {
+  async function check<T>(
+    label: string,
+    path: string,
+    matches: (item: T) => boolean
+  ): Promise<Finding> {
+    const r = await read<T>(target, token, path);
+    if (!r.ok) return { label, status: 'unknown', detail: r.reason };
+    if (!matches(r.data))
+      return { label, status: 'mismatch', detail: 'Expected configuration not found' };
+    return { label, status: 'match', detail: 'Matches configuration' };
+  }
+  return Promise.all([
+    check<{ uuid: string; name: string }>(
+      'D1 database',
+      `d1/database/${target.d1.id}`,
+      (db) => db.uuid === target.d1.id && db.name === target.d1.name
+    ),
+    ...target.services.flatMap((s) => [
+      check<{ domain: string; aud: string; type: string }>(
+        `${s.worker} · Access`,
+        `access/apps/${s.application}`,
+        (app) => app.type === 'self_hosted' && app.domain === s.host && app.aud === s.audience
+      ),
+      check<{ hostname: string; service: string; enabled: boolean }[]>(
+        `${s.worker} · domain`,
+        `workers/domains?hostname=${encodeURIComponent(s.host)}`,
+        (domains) =>
+          Array.isArray(domains) &&
+          domains.some(
+            (d) => d?.hostname === s.host && d.service === s.worker && d.enabled === true
+          )
+      )
+    ])
+  ]);
+}

@@ -1,10 +1,12 @@
+import { boards } from '$lib/server/deployments';
 import { findProject, loadProjects } from '$lib/server/data';
 import { canEdit, diagramsFor, diagramsLinking } from '$lib/server/diagrams';
 import { resolveNeighbors } from '$lib/views';
 import { error } from '@sveltejs/kit';
 import type { ProjectRecord } from '$lib/types';
+import type { PageServerLoad } from './$types';
 
-export const load = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, locals }) => {
   const project = findProject(params.name);
   if (!project) throw error(404, `no project named "${params.name}" in this view`);
 
@@ -17,6 +19,7 @@ export const load = async ({ params }) => {
 
   return {
     project,
+    deploymentBoard: locals.access.owner && boards().some((board) => board.slug === project.name),
     neighbors,
     related,
     diagrams: await diagramsFor(project.name),

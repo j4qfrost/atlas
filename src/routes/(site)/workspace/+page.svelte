@@ -44,6 +44,12 @@
 
   <aside class="trackers">
     <h2>Trackers</h2>
+    {#each data.deployments as board}
+      <a class="tracker" href="/workspace/deployments/{board.slug}">
+        <div class="tracker-head"><span class="t-title">{board.name} · Cloudflare</span><span class="t-pct">→</span></div>
+        <div class="t-meta">Private launch checklist and read-only configuration checks.</div>
+      </a>
+    {/each}
     {#if data.migration.available}
       <a class="tracker" href="/workspace/migration">
         <div class="tracker-head">
@@ -90,6 +96,7 @@
     display: block; padding: 1rem; background: var(--panel); border: 1px solid var(--border);
     border-radius: var(--radius); color: var(--text);
   }
+  .tracker + .tracker { margin-top: 0.6rem; }
   .tracker-head { display: flex; justify-content: space-between; align-items: baseline; }
   .t-title { font-weight: 600; }
   .t-pct { color: var(--accent); font-variant-numeric: tabular-nums; }

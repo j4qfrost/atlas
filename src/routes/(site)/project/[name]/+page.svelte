@@ -97,6 +97,10 @@
       </div>
     {/if}
 
+    {#if data.deploymentBoard}
+      <a class="btn" href="/workspace/deployments/{data.project.name}">Private deployment checklist →</a>
+    {/if}
+
     <h3>Links</h3>
     <div class="chips">
       <a class="btn" href={p.repo.forgejo} target="_blank" rel="noreferrer">Forgejo repo ↗</a>
