@@ -4,6 +4,8 @@ import { error, redirect } from '@sveltejs/kit';
 const MESSAGES: Record<string, string> = {
   expired: 'That sign-in attempt expired or was tampered with — try again.',
   denied: 'Sign-in was cancelled.',
+  'forgejo-grant':
+    'Forgejo denied access to your repository list. In Forgejo → Settings → Applications, revoke the Atlas authorization under Authorized OAuth2 Applications, then sign in again. Do not delete the application itself.',
   provider: 'The provider returned an error. Try again in a moment.',
   'not-allowed':
     'Signed in, but that account has no access here — you can still browse the public portfolio.'

@@ -75,7 +75,7 @@ describe('redirects', () => {
     expect(u.origin + u.pathname).toBe('https://git.example/login/oauth/authorize');
     expect(u.searchParams.get('redirect_uri')).toBe('https://atlas.example/auth/callback/forgejo');
     expect(u.searchParams.get('code_challenge')).toBe(pkceChallenge('ver'));
-    expect(u.searchParams.get('scope')).toBe('openid profile read:repository');
+    expect(u.searchParams.get('scope')).toBe('openid profile read:user read:repository');
     expect(enabledProviders()).toEqual([{ id: 'forgejo', label: 'Forgejo' }]);
     expect(authorizeUrl('github', 'http://x', 'st', 'ver')).toBeNull();
   });
