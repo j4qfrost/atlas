@@ -42,6 +42,13 @@ const plans = new Map<string, Plan>([
           command: 'python3 -m storyarc.release prepare && python3 -m storyarc.release verify'
         },
         {
+          id: 'atlas-forgejo',
+          phase: 'Protect',
+          title: 'Verify the private Atlas playtest entry',
+          detail:
+            'Sign in with Forgejo as a Playtest reader. Check /project/playtest shows the repo and a disabled Play button. Signed-out, other-provider and non-reader sessions must get 404. Keep the repo private.'
+        },
+        {
           id: 'access',
           phase: 'Protect',
           title: 'Separate Player and Arbiter access',
@@ -89,6 +96,13 @@ const plans = new Map<string, Plan>([
           title: 'Check signed-out and player access',
           detail:
             'Both hosts must reject signed-out requests, including assets and APIs. A player must not enter Arbiter.'
+        },
+        {
+          id: 'atlas-launch',
+          phase: 'Verify',
+          title: 'Review the Player link before enabling Play',
+          detail:
+            'After deployment verify direct Player host, asset and API access independently of Atlas. Require approved Forgejo identities via Access. Never link the Arbiter or an unprotected preview. Enabling the link is a separate reviewed change.'
         },
         {
           id: 'save',

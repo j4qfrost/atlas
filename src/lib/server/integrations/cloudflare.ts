@@ -4,6 +4,7 @@ import { fail, fetchJson, ok, type IntegrationResult } from './types';
 
 export type CloudTarget = {
   account: string;
+  confirmedPlayerHost?: string;
   d1: { id: string; name: string };
   services: { worker: string; host: string; application: string; audience: string }[];
 };
@@ -42,6 +43,23 @@ export function targetFor(
   } catch {
     return null;
   }
+}
+
+/** Explicit operator opt-in, pinned to the reviewed hostname. Never use the Arbiter as a fallback. */
+export function playtestPlayerUrl(): string | null {
+  const target = targetFor('playtest');
+  if (!target || target.services.length !== 2) return null;
+  const player = target.services.find((s) => s.worker === 'playtest-player');
+  const arbiter = target.services.find((s) => s.worker === 'playtest-arbiter');
+  if (
+    !player ||
+    !arbiter ||
+    typeof player.host !== 'string' ||
+    target.confirmedPlayerHost !== player.host ||
+    player.host.endsWith('.workers.dev')
+  )
+    return null;
+  return `https://${player.host}/`;
 }
 
 async function read<T>(

@@ -71,12 +71,13 @@ export async function resolveViewer(cookies: Cookies, secure: boolean): Promise<
   const secret = authSecret() as string;
   const user = unseal<User>(secret, 'session', cookies.get(SESSION_COOKIE));
   if (!user) return { user: null, access: Access.anonymous() };
-  if (isAllowed(user)) return { user, access: Access.siteAdmin() };
-  if (user.provider !== 'forgejo') return { user, access: new Access('none', new Map(), true) };
+  // Even allowlisted Forgejo users need their actual repo grants for private playtests.
+  const site = isAllowed(user) ? 'admin' : 'none';
+  if (user.provider !== 'forgejo') return { user, access: new Access(site, new Map(), true) };
 
   let tokens = readTokens(cookies, secret);
   // a session from before Forgejo-backed access (no token): signed in, but no grants until re-login
-  if (!tokens) return { user, access: new Access('none', new Map(), true) };
+  if (!tokens) return { user, access: new Access(site, new Map(), true) };
 
   const key = userKey(user);
   const refresh = async (): Promise<boolean> => {
@@ -104,7 +105,7 @@ export async function resolveViewer(cookies: Cookies, secure: boolean): Promise<
       if (!(e instanceof TokenRejected) || !(await refresh())) throw e;
       levels = await cachedRepoLevels(key, () => fetchRepoLevels((tokens as Tokens).access));
     }
-    return { user, access: new Access('none', levels, true) };
+    return { user, access: new Access(site, levels, true) };
   } catch (e) {
     if (!(e instanceof TokenRejected)) throw e;
     // Forgejo no longer honors this authorization (revoked app, deleted account, …)

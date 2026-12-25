@@ -10,8 +10,8 @@ import { env } from '$env/dynamic/private';
 import { projectForRoot } from '$lib/merge.js';
 import { scrubForPublic } from '$lib/views';
 import { error } from '@sveltejs/kit';
-import { Access, atLeast, type Level } from './access';
-import { perRequest, requestAccess, requestView } from './requestView';
+import { Access, atLeast, repoSlug, type Level } from './access';
+import { perRequest, requestAccess, requestContext, requestView } from './requestView';
 import projectsData from '../../../data/projects.json';
 import type { ProjectRecord, Visibility } from '../types.js';
 
@@ -22,9 +22,9 @@ const ALL = projectsData as unknown as ProjectRecord[];
  * is), so built once.
  */
 const PUBLIC_PROJECTS = (() => {
-  const pub = ALL.filter((p) => p.visibility === 'public');
+  const pub = ALL.filter((p) => p.visibility === 'public' && p.name !== 'playtest');
   const names = new Set(pub.map((p) => p.name));
-  const internal = ALL.filter((p) => p.visibility !== 'public').map((p) => p.name);
+  const internal = ALL.filter((p) => !names.has(p.name)).map((p) => p.name);
   return pub.map((p) => scrubForPublic(p, names, internal));
 })();
 
@@ -47,7 +47,21 @@ export function currentAccess(): Access {
 /** The viewer's level on one project (by record or name). */
 export function projectLevel(p: ProjectRecord | string): Level {
   const rec = typeof p === 'string' ? ALL.find((r) => r.name === p) : p;
-  return rec ? currentAccess().project(rec) : 'none';
+  if (!rec) return 'none';
+  const access = currentAccess();
+  // The private playtest must not inherit the internal view, namespace admin,
+  // public metadata or ATLAS_AUTH_ALLOW. Use only actual Forgejo grants.
+  if (rec.name === 'playtest') {
+    const slug = repoSlug(rec.repo.forgejo);
+    if (
+      !access.signedIn ||
+      !requestContext.getStore()?.userKey?.startsWith('forgejo:') ||
+      slug !== 'j4qfrost/playtest'
+    )
+      return 'none';
+    return access.repos.get(slug) ?? 'none';
+  }
+  return access.project(rec);
 }
 
 /**
@@ -69,11 +83,13 @@ const SCRUBBED = new Map<string, ProjectRecord[]>();
 export function loadProjects(): ProjectRecord[] {
   return perRequest('projects', () => {
     const access = currentAccess();
-    if (access.isSiteAdmin || access.owner) return ALL;
-    const readable = ALL.filter((p) => atLeast(access.project(p), 'read'));
+    if (access.isSiteAdmin || access.owner) {
+      return projectLevel('playtest') === 'none' ? ALL.filter((p) => p.name !== 'playtest') : ALL;
+    }
+    const readable = ALL.filter((p) => atLeast(projectLevel(p), 'read'));
     // the internal annotation is fine for someone Forgejo lets write the project
     const writers = new Set(
-      readable.filter((p) => p.notes && atLeast(access.project(p), 'write')).map((p) => p.name)
+      readable.filter((p) => p.notes && atLeast(projectLevel(p), 'write')).map((p) => p.name)
     );
     // The scrubbed set depends only on these two name sets (anonymous viewers all share one).
     const key = `${readable.map((p) => p.name)}|${[...writers]}`;

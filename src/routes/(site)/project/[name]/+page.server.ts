@@ -1,3 +1,4 @@
+import { playtestPlayerUrl } from '$lib/server/integrations/cloudflare';
 import { boards } from '$lib/server/deployments';
 import { findProject, loadProjects } from '$lib/server/data';
 import { canEdit, diagramsFor, diagramsLinking } from '$lib/server/diagrams';
@@ -19,6 +20,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
   return {
     project,
+    // Only after findProject has enforced the Forgejo grant. Never serialize the target config.
+    playtest:
+      project.name === 'playtest' ? { platform: 'Browser · WebGL2', url: playtestPlayerUrl() } : null,
     deploymentBoard: locals.access.owner && boards().some((board) => board.slug === project.name),
     neighbors,
     related,

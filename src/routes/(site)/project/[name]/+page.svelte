@@ -56,6 +56,23 @@
 
     <StatusBadge name={p.name} />
 
+    {#if data.playtest}
+      <section class="playtest" aria-label="Private playtest">
+        <strong>Private playtest · {data.playtest.platform}</strong>
+        {#if !data.playtest.url}
+          <p>Awaiting Cloudflare deployment. No playable build is hosted here yet.</p>
+        {/if}
+        <div class="chips">
+          {#if data.playtest.url}
+            <a class="btn" href={data.playtest.url} target="_blank" rel="noreferrer">Play Playtest ↗</a>
+          {:else}
+            <button type="button" class="btn" disabled>Play unavailable</button>
+          {/if}
+          <a class="btn" href={p.repo.forgejo} target="_blank" rel="noreferrer">Forgejo repo ↗</a>
+        </div>
+      </section>
+    {/if}
+
     <p class="blurb">{p.blurb}</p>
     {#if p.notes}<p class="notes">{p.notes}</p>{/if}
 
@@ -101,16 +118,18 @@
       <a class="btn" href="/workspace/deployments/{data.project.name}">Private deployment checklist →</a>
     {/if}
 
-    <h3>Links</h3>
-    <div class="chips">
-      <a class="btn" href={p.repo.forgejo} target="_blank" rel="noreferrer">Forgejo repo ↗</a>
-      {#if p.repo.github}
-        <a class="btn" href={p.repo.github} target="_blank" rel="noreferrer">GitHub ↗</a>
-      {/if}
-      {#if p.visibility === 'public'}
-        <button class="btn" type="button" onclick={share}>{copied ? 'Link copied ✓' : 'Share ↗'}</button>
-      {/if}
-    </div>
+    {#if !data.playtest}
+      <h3>Links</h3>
+      <div class="chips">
+        <a class="btn" href={p.repo.forgejo} target="_blank" rel="noreferrer">Forgejo repo ↗</a>
+        {#if p.repo.github}
+          <a class="btn" href={p.repo.github} target="_blank" rel="noreferrer">GitHub ↗</a>
+        {/if}
+        {#if p.visibility === 'public'}
+          <button class="btn" type="button" onclick={share}>{copied ? 'Link copied ✓' : 'Share ↗'}</button>
+        {/if}
+      </div>
+    {/if}
   </section>
 
   <aside class="side">
@@ -146,6 +165,17 @@
 </div>
 
 <style>
+  .playtest {
+    margin: 1rem 0;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+  .playtest button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
   .back {
     color: var(--muted);
     font-size: 0.85rem;
