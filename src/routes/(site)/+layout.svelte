@@ -1,5 +1,8 @@
 <script lang="ts">
   import { page } from '$app/stores';
+  import { konami } from '$lib/konami';
+
+  const onKey = konami(() => window.location.assign('/play'));
 
   let { data, children } = $props();
   // Internal view: Workspace + the full (private + public) Reports area. Public view: only the
@@ -24,6 +27,8 @@
     ...(data.view !== 'internal' && data.hasPublicResume ? [{ href: '/resume', label: 'Resume' }] : [])
   ]);
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <div class="shell">
   <header>

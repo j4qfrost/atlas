@@ -2,6 +2,7 @@
 import type { Cookies } from '@sveltejs/kit';
 import { afterEach, expect, it, vi } from 'vitest';
 import { load } from '../../routes/(site)/project/[name]/+page.server';
+import { GET as play } from '../../routes/play/+server';
 import { Access, dropCachedAccess } from './access';
 import { findProject, projectLevel, publicProjects } from './data';
 import { playtestPlayerUrl } from './integrations/cloudflare';
@@ -61,6 +62,31 @@ it('serves only a placeholder to the reader and returns 404 on direct anonymous 
   });
 });
 
+function launch(access: Access, userKey?: string) {
+  return () =>
+    requestContext.run({ view: 'public', access, userKey }, () =>
+      play({ locals: { user: userKey ? { provider: userKey.split(':')[0] } : null } } as Parameters<
+        typeof play
+      >[0])
+    );
+}
+
+it('returns to the shortcut after login and never discloses a private destination without a grant', () => {
+  vi.stubEnv('ATLAS_AUTH_SECRET', 'x'.repeat(40));
+  vi.stubEnv('ATLAS_OAUTH_FORGEJO_URL', 'https://git.example');
+  vi.stubEnv('ATLAS_OAUTH_FORGEJO_ID', 'app');
+  vi.stubEnv('ATLAS_OAUTH_FORGEJO_SECRET', 'test');
+  vi.stubEnv('ATLAS_CF_TARGETS', '{}');
+  expect(launch(Access.anonymous())).toThrow(
+    expect.objectContaining({ location: '/auth/login/forgejo?to=%2Fplay' })
+  );
+  expect(launch(Access.siteAdmin(), 'forgejo:1')).toThrow(expect.objectContaining({ status: 404 }));
+  expect(launch(reader, 'github:1')).toThrow(expect.objectContaining({ status: 404 }));
+  expect(launch(reader, 'forgejo:1')).toThrow(
+    expect.objectContaining({ location: '/project/playtest' })
+  );
+});
+
 it('requires an explicit host match, both Access applications and the named Player', () => {
   const service = (role: string, digit: string) => ({
     worker: `playtest-${role}`,
@@ -89,6 +115,10 @@ it('requires an explicit host match, both Access applications and the named Play
   expect(url(player.host, [player])).toBeNull();
   expect(url(player.host, [player, { ...arbiter, audience: player.audience }])).toBeNull();
   expect(url(player.host)).toBe('https://player.example.org/');
+  expect(launch(reader, 'forgejo:1')).toThrow(
+    expect.objectContaining({ location: 'https://player.example.org/' })
+  );
+  expect(launch(Access.siteAdmin(), 'forgejo:1')).toThrow(expect.objectContaining({ status: 404 }));
 });
 
 it('resolves actual grants for an allowlisted Forgejo login', async () => {
