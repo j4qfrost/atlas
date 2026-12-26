@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { GET } from '../../routes/auth/callback/[provider]/+server';
 import { dropCachedAccess } from './access';
-import { SESSION_COOKIE, STATE_COOKIE, TOKEN_COOKIE } from './oauth';
+import { completeLogin, SESSION_COOKIE, STATE_COOKIE, TOKEN_COOKIE } from './oauth';
 import { seal } from './session';
 
 const secret = 'x'.repeat(40);
@@ -13,12 +13,48 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function callback(status: number, location: string) {
+function configureProvider() {
   vi.stubEnv('ATLAS_AUTH_SECRET', secret);
   vi.stubEnv('ATLAS_OAUTH_FORGEJO_ID', 'app');
   vi.stubEnv('ATLAS_OAUTH_FORGEJO_SECRET', 'test');
   vi.stubEnv('ATLAS_OAUTH_FORGEJO_URL', 'https://git.example');
   vi.stubEnv('ATLAS_OAUTH_FORGEJO_INTERNAL_URL', 'http://forgejo:3000');
+}
+
+it.each([
+  ['invalid client secret', 'client-secret'],
+  ['invalid empty client secret', 'client-secret'],
+  ['unexpected redirect URI', 'redirect-uri'],
+  ['redirect_uri does not match the authorization request', 'redirect-uri'],
+  ['client is not authorized', 'authorization-code'],
+  ['failed PKCE code challenge', 'pkce'],
+  ['sensitive provider text', 'unspecified']
+])(
+  'classifies Forgejo token failures without logging provider text: %s',
+  async (description, reason) => {
+    configureProvider();
+    vi.stubGlobal('fetch', async () =>
+      Response.json(
+        { error: 'unauthorized_client', error_description: description },
+        { status: 400 }
+      )
+    );
+    await expect(
+      completeLogin('forgejo', 'https://atlas.example', 'code', 'verifier')
+    ).rejects.toMatchObject({ message: `token request failed: unauthorized_client (${reason})` });
+  }
+);
+
+it('does not echo arbitrary OAuth error fields', async () => {
+  configureProvider();
+  vi.stubGlobal('fetch', async () => Response.json({ error: 'secret value' }, { status: 400 }));
+  await expect(
+    completeLogin('forgejo', 'https://atlas.example', 'code', 'verifier')
+  ).rejects.toMatchObject({ message: 'token request failed: HTTP 400' });
+});
+
+async function callback(status: number, location: string) {
+  configureProvider();
   const state = { state: 'ok', verifier: 'verifier', provider: 'forgejo', returnTo: to };
   const cookies = {
     get: (key: string) =>
