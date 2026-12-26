@@ -11,7 +11,12 @@ import {
   type User
 } from '$lib/server/oauth';
 import { seal, unseal } from '$lib/server/session';
-import { dropCachedAccess } from '$lib/server/access';
+import {
+  cachedRepoLevels,
+  dropCachedAccess,
+  fetchRepoLevels,
+  TokenRejected
+} from '$lib/server/access';
 import { userKey, writeTokens } from '$lib/server/viewer';
 import { error, redirect } from '@sveltejs/kit';
 import { timingSafeEqual } from 'node:crypto';
@@ -52,8 +57,20 @@ export const GET = async ({ params, url, cookies }) => {
   // Every account gets a session. What it can see is decided per request from Forgejo (or the
   // ATLAS_AUTH_ALLOW break-glass list); an account with no grants just sees the public portfolio.
   const secure = url.protocol === 'https:';
-  if (user.provider === 'forgejo') writeTokens(cookies, secret, tokens, secure);
-  dropCachedAccess(userKey(user)); // a fresh sign-in re-reads grants immediately
+  const key = userKey(user);
+  dropCachedAccess(key);
+  if (user.provider === 'forgejo') {
+    // Forgejo can reuse an old grant even after Atlas requests additional scopes.
+    // Detect rejection before issuing a session that the next request would discard.
+    try {
+      await cachedRepoLevels(key, () => fetchRepoLevels(tokens.access));
+    } catch (e) {
+      if (!(e instanceof TokenRejected)) throw e;
+      const to = encodeURIComponent(safeReturnTo(st.returnTo));
+      throw redirect(302, `/login?error=forgejo-grant&to=${to}`);
+    }
+    writeTokens(cookies, secret, tokens, secure);
+  }
   cookies.set(SESSION_COOKIE, seal(secret, 'session', user, SESSION_TTL), {
     path: '/',
     httpOnly: true,

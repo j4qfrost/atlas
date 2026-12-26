@@ -16,7 +16,7 @@
 //   write → also edit that project's diagrams in the studio (commits open a PR)
 //   admin → write, plus (on the namespace repo) the owner-only surfaces
 //
-// Permissions are resolved with the viewer's OWN OAuth token (scope read:repository) via
+// Permissions are resolved with the viewer's OWN OAuth token (scopes read:user and read:repository) via
 // GET /user/repos, which returns every repo the account can reach (owned, collaborator, team,
 // org) with its `permissions`. atlas holds no admin token and never sees more than the viewer can.
 //

@@ -1,7 +1,7 @@
 // OAuth sign-in (Forgejo / GitHub / Discord). One atlas instance serves every audience:
 //   - anyone → the public portfolio;
 //   - Forgejo sign-in → whatever that account can reach on Forgejo (see access.ts): the token is
-//     requested with read:repository and kept encrypted in the session cookie so grants can be
+//     requested with read:user and read:repository and kept encrypted in the session cookie so grants can be
 //     re-resolved (and refreshed) without asking the user to sign in again;
 //   - an ATLAS_AUTH_ALLOW account on any provider → site admin (break-glass).
 //
@@ -11,7 +11,7 @@
 //   ATLAS_AUTH_ALLOW              optional site admins: "forgejo:j4qfrost github:someone discord:1234…"
 //                                 (space/comma separated; matches login case-insensitively or the
 //                                 provider's numeric/stable id)
-//   ATLAS_OAUTH_FORGEJO_SCOPE     default "openid profile read:repository" — the token must be able
+//   ATLAS_OAUTH_FORGEJO_SCOPE     default "openid profile read:user read:repository" — the token must be able
 //                                 to call GET /user/repos and nothing more
 //   ATLAS_ORIGIN                  public origin for redirect_uri (default: the request origin)
 //   ATLAS_OAUTH_<P>_ID / _SECRET  per provider (FORGEJO, GITHUB, DISCORD); a provider is offered
@@ -93,8 +93,8 @@ function provider(id: ProviderId): Provider | null {
       clientSecret,
       authorizeUrl: `${base}/login/oauth/authorize`,
       tokenUrl: `${internal}/login/oauth/access_token`,
-      // userinfo + read-only repo listing (permissions come from GET /user/repos)
-      scope: env('ATLAS_OAUTH_FORGEJO_SCOPE') ?? 'openid profile read:repository',
+      // GET /user/repos checks both the /user group and the repository route.
+      scope: env('ATLAS_OAUTH_FORGEJO_SCOPE') ?? 'openid profile read:user read:repository',
       pkce: true,
       async fetchUser(token) {
         const u = await getJson(`${internal}/login/oauth/userinfo`, token);

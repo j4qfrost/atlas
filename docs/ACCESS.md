@@ -48,7 +48,7 @@ on its own.
 ## How it works
 
 ```
-sign in (Forgejo OAuth, scope "openid profile read:repository")
+sign in (Forgejo OAuth, scope "openid profile read:user read:repository")
   └─ callback: signed session cookie (profile) + atlas_fgt cookie (token set, AES-256-GCM)
 every request (hooks.server.ts → viewer.ts)
   ├─ unseal session → decrypt token (refresh it ≤60 s before expiry)
@@ -103,7 +103,10 @@ editor now gets their **own git worktree**:
 ## Deploying this change (ops checklist)
 
 1. **Check that Forgejo honours granular OAuth scopes.** atlas asks for
-   `openid profile read:repository`. Some Gitea-lineage versions ignore granular scopes on OAuth
+   `openid profile read:user read:repository`. The `/user` group requires `read:user` and the
+   `/repos` route requires `read:repository`. Existing users may need to revoke only their Atlas
+   grant in Forgejo Settings → Applications, then sign in again. Do not delete the OAuth app.
+   Some Gitea-lineage versions ignore granular scopes on OAuth
    grants and issue a token with full access unless the instance opts in. Make sure the box's
    Forgejo issues read-only tokens. Look for an `[oauth2]` additional-grant-scopes setting in
    `app.ini` for this version, or test a token against a write endpoint, which should return
