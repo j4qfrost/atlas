@@ -6,7 +6,14 @@ export type CloudTarget = {
   account: string;
   confirmedPlayerHost?: string;
   d1: { id: string; name: string };
-  services: { worker: string; host: string; application: string; audience: string }[];
+  provider?: string;
+  services: {
+    worker: string;
+    host: string;
+    application: string;
+    audience: string;
+    policy?: string;
+  }[];
 };
 export type Finding = { label: string; status: 'match' | 'mismatch' | 'unknown'; detail: string };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -27,8 +34,15 @@ export function targetFor(
       t.services.length > 8
     )
       return null;
+    if (
+      t.provider !== undefined &&
+      (!uuid.test(t.provider) ||
+        new Set(t.services.map((s) => s.policy)).size !== t.services.length)
+    )
+      return null;
     for (const item of t.services) {
       if (
+        (t.provider !== undefined ? !uuid.test(item.policy ?? '') : item.policy !== undefined) ||
         !uuid.test(item.application) ||
         !/^[a-f0-9]{64}$/i.test(item.audience) ||
         !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(item.host) ||
@@ -96,10 +110,33 @@ export async function inspectCloudflare(target: CloudTarget, token: string): Pro
       (db) => db.uuid === target.d1.id && db.name === target.d1.name
     ),
     ...target.services.flatMap((s) => [
-      check<{ domain: string; aud: string; type: string }>(
+      check<{
+        domain: string;
+        aud: string;
+        type: string;
+        allowed_idps?: string[];
+        policies?: { id: string }[];
+        destinations?: { type: string; uri: string; overrides?: unknown[] }[];
+        allow_authenticate_via_warp?: boolean;
+        options_preflight_bypass?: boolean;
+      }>(
         `${s.worker} · Access`,
         `access/apps/${s.application}`,
-        (app) => app.type === 'self_hosted' && app.domain === s.host && app.aud === s.audience
+        (app) =>
+          app.type === 'self_hosted' &&
+          app.domain === s.host &&
+          app.aud === s.audience &&
+          (!target.provider ||
+            (app.allowed_idps?.length === 1 &&
+              app.allowed_idps[0] === target.provider &&
+              app.policies?.length === 1 &&
+              app.policies[0]?.id === s.policy &&
+              app.destinations?.length === 1 &&
+              app.destinations[0]?.type === 'public' &&
+              app.destinations[0].uri === s.host &&
+              !app.destinations[0].overrides?.length &&
+              !app.allow_authenticate_via_warp &&
+              !app.options_preflight_bypass))
       ),
       check<{ hostname: string; service: string; enabled: boolean }[]>(
         `${s.worker} · domain`,

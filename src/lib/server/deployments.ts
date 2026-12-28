@@ -49,6 +49,14 @@ const plans = new Map<string, Plan>([
             'Sign in with Forgejo as a Playtest reader. Check /project/playtest shows the repo and a disabled Play button. Signed-out, other-provider and non-reader sessions must get 404. Keep the repo private.'
         },
         {
+          id: 'bootstrap-plan',
+          phase: 'Protect',
+          title: 'Review the Playtest infrastructure plan',
+          detail:
+            'Offline illustration only. In Playtest follow docs/CLOUDFLARE.md for the live read-only plan. Confirm the account, recipients and both hosts before authorizing any writes. Never paste credentials here.',
+          command: 'scripts/playtest-infra plan'
+        },
+        {
           id: 'access',
           phase: 'Protect',
           title: 'Separate Player and Arbiter access',
@@ -61,6 +69,15 @@ const plans = new Map<string, Plan>([
           title: 'Provision production D1',
           detail:
             'Create playtest in the intended account. Keep staging separate. Confirm recovery and retention before inviting players.'
+        },
+        {
+          id: 'bootstrap-handoff',
+          phase: 'Protect',
+          title: 'Check the private Atlas handoff',
+          detail:
+            'After bootstrap, export to a new private file. Merge only the playtest target into ATLAS_CF_TARGETS, without confirmedPlayerHost. Leave Play disabled until both hosts are verified.',
+          command:
+            'scripts/playtest-infra status --live --rbw --config cloud/infra.local.json --export build/infra.local.json'
         },
         {
           id: 'secrets',
