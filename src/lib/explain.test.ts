@@ -14,9 +14,9 @@ import {
   scoreSvg
 } from '../../scripts/untangle.mjs';
 import {
+  DAILY_BUDGET,
   type EntryState,
   type Stats,
-  DAILY_BUDGET,
   decide,
   dissatisfaction,
   dominant,
@@ -306,6 +306,9 @@ describe('explain model guardrails', () => {
     expect(clean('See **this** [doc](http://x) at https://evil.example [1] [9]', 200, 2)).toBe(
       'See this doc at [1]'
     );
+    expect(
+      clean('Expires after 15 min [1, 2]. Local only [DIAGRAM]. Both [DIAGRAM, 2, 9]', 200, 2)
+    ).toBe('Expires after 15 min [1][2]. Local only. Both [2]');
     expect(
       validate('{"summary":"Holds the shared types for the workspace.","details":["a [1]"]}', 1)
     ).toEqual({
