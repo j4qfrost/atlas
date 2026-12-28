@@ -1,3 +1,4 @@
+import { qaCheckoutPath } from '$lib/localQa';
 import { playtestPlayerUrl } from '$lib/server/integrations/cloudflare';
 import { boards } from '$lib/server/deployments';
 import { findProject, loadProjects } from '$lib/server/data';
@@ -24,6 +25,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     playtest:
       project.name === 'playtest' ? { platform: 'Browser · WebGL2', url: playtestPlayerUrl() } : null,
     deploymentBoard: locals.access.owner && boards().some((board) => board.slug === project.name),
+    localQaPath: locals.access.owner ? qaCheckoutPath(project.path) : null,
     neighbors,
     related,
     diagrams: await diagramsFor(project.name),

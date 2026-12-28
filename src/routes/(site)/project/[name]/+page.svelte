@@ -1,5 +1,6 @@
 <script lang="ts">
   import Diagram from '$lib/components/Diagram.svelte';
+  import LocalQa from '$lib/components/LocalQa.svelte';
   import RelatedList from '$lib/components/RelatedList.svelte';
   import SocialHead from '$lib/components/SocialHead.svelte';
   import StatusBadge from '$lib/components/StatusBadge.svelte';
@@ -116,6 +117,11 @@
 
     {#if data.deploymentBoard}
       <a class="btn" href="/workspace/deployments/{data.project.name}">Private deployment checklist →</a>
+    {/if}
+    {#if data.localQaPath}
+      {#key data.localQaPath}
+        <LocalQa checkoutPath={data.localQaPath} />
+      {/key}
     {/if}
 
     {#if !data.playtest}

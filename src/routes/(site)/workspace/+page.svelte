@@ -70,6 +70,10 @@
       <div class="tracker-head"><span class="t-title">Reports</span><span class="t-pct">→</span></div>
       <div class="t-meta">Sweeps, blue-team recs, infra writeups — shareable, internal only.</div>
     </a>
+    <a class="tracker" href="/project/forge#local-qa">
+      <div class="tracker-head"><span class="t-title">Local QA</span><span class="t-pct">→</span></div>
+      <div class="t-meta">Terminal commands for GitNexus, sandboxed checks, and Pi review. Also on each project page.</div>
+    </a>
   </aside>
 </div>
 

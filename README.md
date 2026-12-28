@@ -153,6 +153,16 @@ the only filesystem write surface in atlas, so it never runs publicly). It holds
   files in `_ops-tracker/`; the tracker reflects them on reload. Parsing is pure +
   unit-tested (`src/lib/migration.ts`).
 
+## Local QA (owner only)
+
+Project pages and the Workspace link surface Forge's local QA workflow. The panel builds
+copyable GitNexus `context`/`impact` commands scoped to the selected checkout and local Git ref,
+plus an offline sandbox smoke check and an interactive Pi review launcher. The owner gate is
+applied in the project server loader. The browser builds the command locally; Atlas does not run
+commands, open an MCP connection, or read repositories, indexes, or review output. The commands
+require the Forge tools on the machine running them; see `~/Projects/forge/dispatch/LOCAL-QA.md`.
+`forge review` still records the human decision separately.
+
 ## Deployment checklists (owner only)
 
 `/workspace/deployments/<project>` tracks a project's release tasks (Playtest's Cloudflare
