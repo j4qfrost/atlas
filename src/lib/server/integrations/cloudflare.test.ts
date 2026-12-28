@@ -57,6 +57,42 @@ it('checks only expected metadata using GET, with no raw responses in results', 
   ]);
 });
 
+it('checks provisioning handoff bindings without exposing policy or identity data', async () => {
+  const provider = '00000000-0000-4000-8000-000000000001';
+  const policy = '00000000-0000-4000-8000-000000000002';
+  const config = { ...target, provider, services: [{ ...app, policy }] };
+  const parse = (value: unknown) => targetFor('playtest', JSON.stringify({ playtest: value }));
+  expect(parse(config)).toEqual(config);
+  expect(parse({ ...target, provider })).toBeNull();
+  expect(parse({ ...config, provider: undefined })).toBeNull();
+  const access = {
+    domain: app.host,
+    aud: app.audience,
+    type: 'self_hosted',
+    allowed_idps: [provider],
+    policies: [{ id: policy }],
+    destinations: [{ type: 'public', uri: app.host }]
+  };
+  const inspect = async (overrides: object) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ success: true, result: { ...access, ...overrides } }))
+    );
+    return (await inspectCloudflare(config, 'fixture'))[1];
+  };
+  expect((await inspect({})).status).toBe('match');
+  for (const overrides of [
+    { policies: [] },
+    { allowed_idps: [provider, policy] },
+    { destinations: [{ ...access.destinations[0], overrides: [{}] }] },
+    { allow_authenticate_via_warp: true }
+  ]) {
+    const finding = await inspect(overrides);
+    expect(finding.status).toBe('mismatch');
+    expect(JSON.stringify(finding)).not.toContain(provider);
+  }
+});
+
 it('binds one-use OAuth state and the resulting grant to the Atlas identity', async () => {
   vi.stubEnv('ATLAS_CF_READ_TOKEN', '');
   vi.stubEnv('ATLAS_CF_CLIENT_ID', 'test-id');
