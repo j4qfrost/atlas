@@ -6,10 +6,14 @@ It turns the existing workspace metadata (`project-tags.json`, `projects-tags.ym
 semantic search, per-project related-works, the embedding-derived orchestration groups, repo
 links, and live repo/CI status — with a clean per-service integration seam for everything else.
 
-One codebase, two views:
+**Live at https://atlas.legionofweird.dev.** One site, and what you see depends on who you are:
 
-- **internal** (default) — every project, on the tailnet (your personal command center).
-- **public** — only originated, public-tagged projects (a curated showcase); set `ATLAS_VIEW=public`.
+- **Signed out** — only originated, public projects (a curated showcase).
+- **Signed in with Forgejo** — also every project whose repo your account can read
+  ([`docs/ACCESS.md`](docs/ACCESS.md)).
+
+Without OAuth configured (local `pnpm dev`), `ATLAS_VIEW=internal|public` picks the view instead;
+the default is `internal`.
 
 ## Stack
 
@@ -157,10 +161,11 @@ An optional panel checks Cloudflare metadata (D1, Access apps, Worker domains) w
 **read-only** token or a private Cloudflare OAuth grant. Atlas never deploys, activates
 content or receives write scopes. Setup: [`docs/CLOUDFLARE.md`](docs/CLOUDFLARE.md).
 
-## Password protection
+## Password protection (optional)
 
-The whole app sits behind HTTP Basic Auth (`src/hooks.server.ts`), enabled **only** when
-`ATLAS_BASIC_PASSWORD` is set — local/tailnet use stays open, public deploys are gated. The check
+The live site uses Forgejo sign-in, not a shared password (see **Deployment** below). For a
+separate deploy without OAuth, HTTP Basic Auth (`src/hooks.server.ts`) can gate the whole app. It
+is enabled **only** when `ATLAS_BASIC_PASSWORD` is set. The check
 is constant-time (`src/lib/server/auth.ts`). Set `ATLAS_BASIC_USER` (default `guest`) +
 `ATLAS_BASIC_PASSWORD`, and friends enter those at the browser's login prompt.
 
@@ -180,8 +185,9 @@ dollar cost or raw prompt text. `/s/*` and its OG image are **exempt from Basic 
 
 Wiring: `ledger.ts` reads the forge ledger's read-only API (`FORGE_LEDGER_API`, default
 `http://127.0.0.1:8086`) server-side; `merge.js:projectForRoot` maps a session's `project_root`
-dir-slug to a project (encoding-agnostic, mirrors forge `share_links`). Set `PUBLIC_ATLAS_BASE`
-to your public hostname so og:url / og:image are absolute. Deployment: see **Deployment** below.
+dir-slug to a project (encoding-agnostic, mirrors forge `share_links`). `PUBLIC_ATLAS_BASE`
+(`https://atlas.legionofweird.dev` on the live site) keeps og:url / og:image absolute.
+Deployment: see **Deployment** below.
 
 ## Deployment — one instance for everyone
 
