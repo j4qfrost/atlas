@@ -5,13 +5,15 @@ import { Readable } from 'node:stream';
 
 // The pinned D2 wasm for the in-browser playground (verified in playground.ts). Fetched with CORS
 // by the sandboxed renderer frame, whose origin is opaque — hence ACAO * and CORP cross-origin.
-// A public, static, content-addressed file: `?v=<hash>` makes it safe to cache forever.
-export const GET = async ({ request }) => {
+// Cacheable forever only at its own `?v=<hash>`: any other version (say, the next one, asked for
+// mid-deploy) would otherwise store these bytes under the wrong address in Cloudflare for a year.
+export const GET = async ({ request, url }) => {
   const a = await playgroundAssets();
   if (!a) throw error(404, 'Not found');
   const headers: Record<string, string> = {
     'content-type': 'application/wasm',
-    'cache-control': 'public, max-age=31536000, immutable',
+    'cache-control':
+      url.searchParams.get('v') === a.tag ? 'public, max-age=31536000, immutable' : 'no-store',
     'access-control-allow-origin': '*',
     'cross-origin-resource-policy': 'cross-origin',
     vary: 'accept-encoding'
