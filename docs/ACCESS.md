@@ -14,7 +14,7 @@ Every atlas resource maps to one Forgejo repository:
 |---|---|
 | project `<p>` (card, page, status, search hit) | the repo in `<p>`'s `repo.forgejo` URL, e.g. `j4qfrost/moot` |
 | diagrams owned by `<p>` | the same repo |
-| `portfolio` / `ideas` diagrams (cross-project maps, planning) | the **namespace repo**: `ATLAS_NAMESPACE_REPO`, default `j4qfrost/atlas` |
+| `portfolio` / `ideas` diagrams (cross-project maps, planning) | the **namespace repo**: `ATLAS_NAMESPACE_REPO`, default `j4qfrost/atlas-data` |
 | owner surfaces: workspace notes, resumes, private reports, migration tracker | **admin** on the namespace repo |
 
 The viewer's level on that repo decides what they get:

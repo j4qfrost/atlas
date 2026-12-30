@@ -4,12 +4,13 @@
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ROOT } from '../../../scripts/diagrams.mjs';
 
 let embeddings: Promise<Record<string, number[]>> | null = null;
 
 export function loadEmbeddings(): Promise<Record<string, number[]>> {
   embeddings ??= readFile(
-    join(process.env.ATLAS_PUBLISHED_ROOT ?? process.cwd(), 'data', 'embeddings.json'),
+    join(process.env.ATLAS_PUBLISHED_ROOT ?? ROOT, 'data', 'embeddings.json'),
     'utf8'
   )
     .then((s) => JSON.parse(s) as Record<string, number[]>)

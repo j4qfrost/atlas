@@ -1,5 +1,6 @@
 import { projectLevel } from '$lib/server/data';
-import { playtestPlayerUrl } from '$lib/server/integrations/cloudflare';
+import { playtestUrl } from '$lib/server/integrations/cloudflare';
+import { PLAYTEST } from '$lib/server/instance';
 import { authEnabled, enabledProviders } from '$lib/server/oauth';
 import { error, redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -9,6 +10,6 @@ export const GET: RequestHandler = ({ locals }) => {
   if (!locals.user && authEnabled() && enabledProviders().some((p) => p.id === 'forgejo')) {
     redirect(302, '/auth/login/forgejo?to=%2Fplay');
   }
-  if (projectLevel('playtest') === 'none') error(404, 'Not found');
-  redirect(302, playtestPlayerUrl() ?? '/project/playtest');
+  if (projectLevel(PLAYTEST) === 'none') error(404, 'Not found');
+  redirect(302, playtestUrl() ?? `/project/${PLAYTEST}`);
 };

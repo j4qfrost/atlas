@@ -83,6 +83,7 @@ describe('resumePdf (validation + proxy)', () => {
     );
     const result = await resumePdf('master-resume.pdf');
     expect(result.ok).toBe(true);
-    if (result.ok) expect(Array.from(new Uint8Array(result.data))).toEqual([0x25, 0x50, 0x44, 0x46]);
+    if (result.ok)
+      expect(Array.from(new Uint8Array(result.data))).toEqual([0x25, 0x50, 0x44, 0x46]);
   });
 });

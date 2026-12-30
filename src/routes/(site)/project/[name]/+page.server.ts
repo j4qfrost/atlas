@@ -1,5 +1,6 @@
 import { qaCheckoutPath } from '$lib/localQa';
-import { playtestPlayerUrl } from '$lib/server/integrations/cloudflare';
+import { playtestUrl } from '$lib/server/integrations/cloudflare';
+import { PLAYTEST } from '$lib/server/instance';
 import { boards } from '$lib/server/deployments';
 import { findProject, loadProjects } from '$lib/server/data';
 import { canEdit, diagramsFor, diagramsLinking } from '$lib/server/diagrams';
@@ -23,7 +24,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     project,
     // Only after findProject has enforced the Forgejo grant. Never serialize the target config.
     playtest:
-      project.name === 'playtest' ? { platform: 'Browser · WebGL2', url: playtestPlayerUrl() } : null,
+      project.name === PLAYTEST ? { platform: 'Browser · WebGL2', url: playtestUrl() } : null,
     deploymentBoard: locals.access.owner && boards().some((board) => board.slug === project.name),
     localQaPath: locals.access.owner ? qaCheckoutPath(project.path) : null,
     neighbors,

@@ -57,7 +57,7 @@ tarball's sha512 in the lockfile and verifies it on every install:
 ```
 
 On the box, the image build must reach Forgejo without the Cloudflare hairpin. Build on the CI
-network (`build: { network: ci_default }` in `deploy/hetzner-compose.yml`) and point pnpm at
+network (`build: { network: ci_default }` in the deployment compose file) and point pnpm at
 `http://forgejo:3000/...`, or fetch the tarball with `curl` + `sha256sum -c` the same way the
 Dockerfile already fetches the d2 CLI.
 

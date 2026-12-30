@@ -65,7 +65,7 @@
         {/if}
         <div class="chips">
           {#if data.playtest.url}
-            <a class="btn" href={data.playtest.url} target="_blank" rel="noreferrer">Play Playtest ↗</a>
+            <a class="btn" href={data.playtest.url} target="_blank" rel="noreferrer">Play {p.name} ↗</a>
           {:else}
             <button type="button" class="btn" disabled>Play unavailable</button>
           {/if}

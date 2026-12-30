@@ -12,7 +12,8 @@ import { scrubForPublic } from '$lib/views';
 import { error } from '@sveltejs/kit';
 import { Access, atLeast, repoSlug, type Level } from './access';
 import { perRequest, requestAccess, requestContext, requestView } from './requestView';
-import projectsData from '../../../data/projects.json';
+import projectsData from '$data/projects.json';
+import { PLAYTEST } from './instance';
 import type { ProjectRecord, Visibility } from '../types.js';
 
 const ALL = projectsData as unknown as ProjectRecord[];
@@ -22,7 +23,7 @@ const ALL = projectsData as unknown as ProjectRecord[];
  * is), so built once.
  */
 const PUBLIC_PROJECTS = (() => {
-  const pub = ALL.filter((p) => p.visibility === 'public' && p.name !== 'playtest');
+  const pub = ALL.filter((p) => p.visibility === 'public' && p.name !== PLAYTEST);
   const names = new Set(pub.map((p) => p.name));
   const internal = ALL.filter((p) => !names.has(p.name)).map((p) => p.name);
   return pub.map((p) => scrubForPublic(p, names, internal));
@@ -51,12 +52,12 @@ export function projectLevel(p: ProjectRecord | string): Level {
   const access = currentAccess();
   // The private playtest must not inherit the internal view, namespace admin,
   // public metadata or ATLAS_AUTH_ALLOW. Use only actual Forgejo grants.
-  if (rec.name === 'playtest') {
+  if (rec.name === PLAYTEST) {
     const slug = repoSlug(rec.repo.forgejo);
     if (
       !access.signedIn ||
       !requestContext.getStore()?.userKey?.startsWith('forgejo:') ||
-      slug !== 'j4qfrost/playtest'
+      slug !== `j4qfrost/${PLAYTEST}`
     )
       return 'none';
     return access.repos.get(slug) ?? 'none';
@@ -84,7 +85,7 @@ export function loadProjects(): ProjectRecord[] {
   return perRequest('projects', () => {
     const access = currentAccess();
     if (access.isSiteAdmin || access.owner) {
-      return projectLevel('playtest') === 'none' ? ALL.filter((p) => p.name !== 'playtest') : ALL;
+      return projectLevel(PLAYTEST) === 'none' ? ALL.filter((p) => p.name !== PLAYTEST) : ALL;
     }
     const readable = ALL.filter((p) => atLeast(projectLevel(p), 'read'));
     // the internal annotation is fine for someone Forgejo lets write the project

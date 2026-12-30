@@ -1,4 +1,5 @@
 // @vitest-environment node
+import projects from '$data/projects.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Access,
@@ -12,6 +13,7 @@ import {
   type Level
 } from './access';
 import { currentAccess, findProject, loadProjects, projectLevel, requireOwner } from './data';
+import { PLAYTEST } from './instance';
 import { requestContext } from './requestView';
 import { decrypt, encrypt } from './session';
 import { accountSlug, branchFor } from './studioRoot';
@@ -83,12 +85,12 @@ describe('Access', () => {
   });
 
   it('owner = admin on the namespace repo (configurable)', () => {
-    expect(grants([['j4qfrost/atlas', 'admin']]).owner).toBe(true);
-    expect(grants([['j4qfrost/atlas', 'write']]).owner).toBe(false);
-    expect(grants([['j4qfrost/atlas', 'write']]).namespace()).toBe('write');
+    expect(grants([['j4qfrost/atlas-data', 'admin']]).owner).toBe(true);
+    expect(grants([['j4qfrost/atlas-data', 'write']]).owner).toBe(false);
+    expect(grants([['j4qfrost/atlas-data', 'write']]).namespace()).toBe('write');
     process.env.ATLAS_NAMESPACE_REPO = 'Team/Portfolio';
     expect(grants([['team/portfolio', 'admin']]).owner).toBe(true);
-    expect(grants([['j4qfrost/atlas', 'admin']]).owner).toBe(false);
+    expect(grants([['j4qfrost/atlas-data', 'admin']]).owner).toBe(false);
   });
 
   it('site admin sees and edits everything', () => {
@@ -201,6 +203,11 @@ describe('encrypted token cookie', () => {
 });
 
 describe('project filtering by grant', () => {
+  // two private projects from whichever dataset is loaded (sample or real)
+  const [mine, other] = projects
+    .filter((p) => p.visibility === 'internal' && p.name !== PLAYTEST)
+    .map((p) => p.name);
+
   it('anonymous sees only public projects, with no private names leaking', () => {
     as(Access.anonymous(), () => {
       const ps = loadProjects();
@@ -212,19 +219,19 @@ describe('project filtering by grant', () => {
         expect(p.related.every((r) => names.has(r))).toBe(true);
         expect(p.notes).toBeUndefined();
       }
-      expect(findProject('oregano')).toBeUndefined();
+      expect(findProject(mine)).toBeUndefined();
       expect(() => requireOwner()).toThrow();
     });
   });
 
   it('a collaborator on one private repo sees it (and only it) beyond the public set', () => {
-    as(grants([['j4qfrost/oregano', 'read']]), () => {
+    as(grants([[`j4qfrost/${mine}`, 'read']]), () => {
       const names = new Set(loadProjects().map((p) => p.name));
-      expect(names.has('oregano')).toBe(true);
+      expect(names.has(mine)).toBe(true);
       expect(names.has('moot')).toBe(true); // public
-      expect(names.has('catmint')).toBe(false);
-      expect(projectLevel('oregano')).toBe('read');
-      expect(projectLevel('catmint')).toBe('none');
+      expect(names.has(other)).toBe(false);
+      expect(projectLevel(mine)).toBe('read');
+      expect(projectLevel(other)).toBe('none');
       for (const p of loadProjects())
         expect(p.neighbors.every((n) => names.has(n.name))).toBe(true);
       expect(() => requireOwner()).toThrow();
@@ -232,7 +239,7 @@ describe('project filtering by grant', () => {
   });
 
   it('admin on the namespace repo is the owner: everything, unscrubbed', () => {
-    as(grants([['j4qfrost/atlas', 'admin']]), () => {
+    as(grants([['j4qfrost/atlas-data', 'admin']]), () => {
       expect(currentAccess().owner).toBe(true);
       expect(() => requireOwner()).not.toThrow();
       expect(loadProjects().some((p) => p.visibility === 'internal')).toBe(true);

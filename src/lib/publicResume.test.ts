@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { redactHeader, verifyText } from '../../scripts/public-resume.mjs';
 
-const policy = JSON.parse(readFileSync('resume.public.json', 'utf8'));
+const policy = {
+  ...JSON.parse(readFileSync('resume.public.json', 'utf8')),
+  allowInternalNames: ['comfrey']
+};
 
 // synthetic identity — never the real header
 const MD = [
@@ -46,12 +49,11 @@ describe('verifyText', () => {
   });
 
   it('fails closed on phone, email, tailnet detail and the original city', () => {
-    const text =
-      'call (555) 123-4567 or ada@example.com, host 100.64.0.1, from Springfield, IL';
+    const text = 'call (555) 123-4567 or ada@example.com, host 100.64.0.1, from Springfield, IL';
     const p = verifyText(text, policy, { location: 'Springfield, IL' });
     expect(p.join('\n')).toMatch(/555/);
     expect(p.join('\n')).toMatch(/ada@example\.com/);
-    expect(p.join('\n')).toMatch(/100\.104/);
+    expect(p.join('\n')).toMatch(/100\.64/);
     expect(p.join('\n')).toMatch(/original location/);
   });
 

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import projectsData from '../../data/projects.json';
+import projectsData from '$data/projects.json';
+import { ROOT } from '../../scripts/diagrams.mjs';
 import { MIN_SCORE, PEERS, buildConstellation, buildEdges } from './constellation';
 import type { ProjectRecord } from './types';
 import { scrubForPublic } from './views';
@@ -95,7 +97,7 @@ describe('buildConstellation', () => {
     const pub = all.filter((p) => p.visibility === 'public');
     const names = new Set(pub.map((p) => p.name));
     const hidden = all.filter((p) => !names.has(p.name)).map((p) => p.name);
-    const vectors = JSON.parse(readFileSync('data/embeddings.json', 'utf8'));
+    const vectors = JSON.parse(readFileSync(join(ROOT, 'data/embeddings.json'), 'utf8'));
     const map = buildConstellation(
       pub.map((p) => scrubForPublic(p, names, hidden)),
       { vectors }

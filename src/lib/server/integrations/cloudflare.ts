@@ -1,5 +1,6 @@
 // Cloudflare management API, not Cloudflare Access login for a deployed app.
 // Only server-selected resources and fixed read endpoints; never proxy response bodies.
+import { PLAYTEST } from '../instance';
 import { fail, fetchJson, ok, type IntegrationResult } from './types';
 
 export type CloudTarget = {
@@ -60,11 +61,11 @@ export function targetFor(
 }
 
 /** Explicit operator opt-in, pinned to the reviewed hostname. Never use the Arbiter as a fallback. */
-export function playtestPlayerUrl(): string | null {
-  const target = targetFor('playtest');
+export function playtestUrl(): string | null {
+  const target = targetFor(PLAYTEST);
   if (!target || target.services.length !== 2) return null;
-  const player = target.services.find((s) => s.worker === 'playtest-player');
-  const arbiter = target.services.find((s) => s.worker === 'playtest-arbiter');
+  const player = target.services.find((s) => s.worker === `${PLAYTEST}-player`);
+  const arbiter = target.services.find((s) => s.worker === `${PLAYTEST}-arbiter`);
   if (
     !player ||
     !arbiter ||

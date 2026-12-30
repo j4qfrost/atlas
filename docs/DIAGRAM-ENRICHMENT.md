@@ -145,7 +145,7 @@ Non-behavioral staleness follows its own clock:
 ### Running it
 
 ```sh
-# snowman — the explain service (systemd: deploy/atlas-explain.service), exposed to the box:
+# snowman — the explain service, exposed to the box:
 node scripts/explain-server.mjs                      # 127.0.0.1:8087
 tailscale serve --bg --tcp 8452 tcp://127.0.0.1:8087
 

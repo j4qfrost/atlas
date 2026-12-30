@@ -87,7 +87,9 @@ describe('public diagram leak gate', () => {
   ]);
   it('ignores ordinary comments but checks the displayed # title / # caption', () => {
     expect(publicLeaks('lavender', '# @src marjoram:README.md\na: b\n', vis)).toEqual([]);
-    expect(publicLeaks('lavender', '# caption: streams OSC to marjoram.\na: b\n', vis)).toHaveLength(1);
+    expect(
+      publicLeaks('lavender', '# caption: streams OSC to marjoram.\na: b\n', vis)
+    ).toHaveLength(1);
     expect(publicLeaks('lavender', '# title: marjoram bridge\n', vis)).toHaveLength(1);
   });
 });

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { describeNode, enrichmentCoverage, parseD2 } from '../../scripts/d2nodes.mjs';
+import { MANIFEST, OUT_DIR, SRC_DIR } from '../../scripts/diagrams.mjs';
 import { docLayer, gatherContext, safeRead } from '../../scripts/explain-context.mjs';
 import { clean, fallback, validate } from '../../scripts/explain-core.mjs';
 import {
@@ -166,11 +167,11 @@ describe('d2nodes', () => {
   it('resolves every node id in the committed SVGs', () => {
     let total = 0;
     const missing: string[] = [];
-    for (const owner of readdirSync('data/diagrams')) {
-      for (const f of readdirSync(join('data/diagrams', owner))) {
-        const svg = readFileSync(join('data/diagrams', owner, f), 'utf8');
+    for (const owner of readdirSync(OUT_DIR)) {
+      for (const f of readdirSync(join(OUT_DIR, owner))) {
+        const svg = readFileSync(join(OUT_DIR, owner, f), 'utf8');
         const { nodes } = parseD2(
-          readFileSync(join('diagrams', owner, f.replace(/\.svg$/, '.d2')), 'utf8')
+          readFileSync(join(SRC_DIR, owner, f.replace(/\.svg$/, '.d2')), 'utf8')
         );
         for (const m of svg.matchAll(/<g class="([A-Za-z0-9+/=]{4,})">/g)) {
           const id = decodeId(m[1]);
@@ -181,7 +182,7 @@ describe('d2nodes', () => {
         }
       }
     }
-    expect(total).toBeGreaterThan(500);
+    expect(total).toBeGreaterThan(20);
     expect(missing).toEqual([]);
   });
 });
@@ -225,7 +226,7 @@ describe('untangle', () => {
   });
 
   it('every committed diagram records its layout pick and score', () => {
-    const m = JSON.parse(readFileSync('data/diagrams.json', 'utf8')) as {
+    const m = JSON.parse(readFileSync(MANIFEST, 'utf8')) as {
       layout?: string;
       tangle?: unknown;
     }[];

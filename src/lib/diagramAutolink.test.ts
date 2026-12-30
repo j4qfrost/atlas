@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { svgPath } from '../../scripts/diagrams.mjs';
 import { autolinkSvg } from './diagramAutolink';
 import { encodeId } from './studio/srcmap';
 
@@ -19,7 +20,7 @@ describe('autolinkSvg', () => {
 
   it('matches the last path segment, quoted keys and _/space spellings', () => {
     const svg = g('infra.forge') + g('"wild_thyme"') + g('box."Tsuzuki"');
-    expect(autolinkSvg(svg, SLUGS).linked).toEqual(['forge', 'wild-thyme', 'tsuzuki']);
+    expect(autolinkSvg(svg, SLUGS).linked).toEqual(['forge', 'tsuzuki', 'wild-thyme']);
   });
 
   it('needs the label to start with the project name as a word', () => {
@@ -39,7 +40,7 @@ describe('autolinkSvg', () => {
   });
 
   it('keeps a committed d2 SVG well-formed', () => {
-    const svg = readFileSync('data/diagrams/atlas/architecture.svg', 'utf8');
+    const svg = readFileSync(svgPath('atlas', 'architecture'), 'utf8');
     const r = autolinkSvg(svg, new Set(['atlas', 'forge', 'tsuzuki']));
     const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
     expect(count(r.svg, /<a\b/g)).toBe(count(r.svg, /<\/a>/g));

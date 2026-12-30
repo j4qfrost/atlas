@@ -13,10 +13,19 @@ import YAML from 'yaml';
 import { githubFromGitConfig, isShowcaseCandidate, mergeProjects } from '../src/lib/merge.js';
 import { writeAtomicSync } from '../src/lib/server/fsx.js';
 import { ROOT as appRoot } from './cli.mjs';
+import { dataRoot } from './data-root.mjs';
 import { resolveReadable } from './public-check.mjs';
 
 const workspace = resolve(appRoot, process.env.ATLAS_WORKSPACE_ROOT ?? '..');
-const dataDir = join(appRoot, 'data');
+const root = dataRoot(appRoot);
+if (root === appRoot) {
+  throw new Error(
+    'refusing to write project data into the code repo: set ATLAS_ROOT, or clone atlas-data next to this checkout'
+  );
+}
+const dataDir = join(root, 'data');
+/** Projects that never go public, whatever their repo says. */
+const { confidential } = JSON.parse(readFileSync(join(dataDir, 'instance.json'), 'utf8'));
 
 /** @param {string} rel */
 function readJson(rel) {
@@ -53,11 +62,12 @@ async function main() {
   // Public vs private comes from Forgejo, not from projects-tags.yml: probe the showcase
   // candidates' Forgejo repos anonymously (scripts/public-check.mjs), then merge with
   // that fact. Non-candidates (forks, deprecated, confidential) stay internal regardless.
-  const draft = mergeProjects({ raw, yml, neighbors, groups, github });
+  const draft = mergeProjects({ raw, yml, neighbors, groups, github, confidential });
   const candidates = draft.filter((p) =>
     isShowcaseCandidate(
       raw.find((r) => r.name === p.name),
-      yml[p.name]
+      yml[p.name],
+      confidential
     )
   );
   const { readable, unknown } = await resolveReadable(candidates);
@@ -67,7 +77,7 @@ async function main() {
     );
     process.exit(1);
   }
-  const projects = mergeProjects({ raw, yml, neighbors, groups, github, readable });
+  const projects = mergeProjects({ raw, yml, neighbors, groups, github, readable, confidential });
   // Drift report: where the yml disagrees with Forgejo (fix with
   // projects-meta's `.project-index/remote_visibility.py --write`).
   for (const p of candidates) {

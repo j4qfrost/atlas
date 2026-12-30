@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path';
 import { GENERIC_NAMES, namesRe } from '../src/lib/merge.js';
 import { readJsonSync, sha256, writeAtomicSync } from '../src/lib/server/fsx.js';
 import { ROOT, arg } from './cli.mjs';
+import { dataRoot } from './data-root.mjs';
 
 /** Header contact lines sit between the `# Name` H1 and the first `## ` H2. */
 function headerBounds(lines) {
@@ -74,7 +75,7 @@ export function verifyText(text, policy, { internalNames = [], location = null }
 
 /** Internal (non-public) project names from the atlas snapshot; generic words excluded. */
 export function internalProjectNames() {
-  return readJsonSync(join(ROOT, 'data', 'projects.json'))
+  return readJsonSync(join(dataRoot(ROOT), 'data', 'projects.json'))
     .filter((p) => p.visibility !== 'public')
     .map((p) => p.name)
     .filter((n) => !GENERIC_NAMES.has(n));
@@ -83,7 +84,7 @@ export function internalProjectNames() {
 function main() {
   const tsuzuki = resolve(arg('tsuzuki', join(ROOT, '..', 'tsuzuki')));
   const out = resolve(arg('out', join(ROOT, 'public', 'resume')));
-  const policy = readJsonSync(join(ROOT, 'resume.public.json'));
+  const policy = readJsonSync(join(dataRoot(ROOT), 'resume.public.json'));
   const source = readFileSync(join(tsuzuki, 'assets', 'resumes', 'resume-master.md'), 'utf8');
 
   const { md, location } = redactHeader(source, policy);

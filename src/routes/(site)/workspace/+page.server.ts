@@ -6,7 +6,11 @@ import { fail, redirect } from '@sveltejs/kit';
 
 export const load = async () => {
   const [notes, migration] = await Promise.all([listNotes(), readMigration()]);
-  return { notes, deployments: boards(), migration: { summary: migration.summary, available: migration.available } };
+  return {
+    notes,
+    deployments: boards(),
+    migration: { summary: migration.summary, available: migration.available }
+  };
 };
 
 export const actions = {

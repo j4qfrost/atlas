@@ -1,4 +1,5 @@
 import adapter from '@sveltejs/adapter-node';
+import { dataRoot } from './scripts/data-root.mjs';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
 /** @type {import('@sveltejs/kit').Config} */
@@ -6,7 +7,8 @@ const config = {
   preprocess: vitePreprocess(),
   kit: {
     adapter: adapter({ out: 'build' }),
-    alias: { $lib: 'src/lib' },
+    // $data: the portfolio's data/ folder, sample or real (scripts/data-root.mjs)
+    alias: { $lib: 'src/lib', $data: `${dataRoot(import.meta.dirname)}/data` },
     // Page CSP (the other hardening headers are set in src/lib/server/securityHeaders.ts).
     // 'auto' nonces SvelteKit's inline hydration scripts; no other script runs on any page.
     // style-src keeps 'unsafe-inline' for the inlined D2 SVG <style> blocks, CodeMirror and Svelte

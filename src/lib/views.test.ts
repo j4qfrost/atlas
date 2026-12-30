@@ -106,7 +106,9 @@ describe('redactNames (public free text)', () => {
     expect(redactNames('MIDI/OSC-bridged with marjoram.', ['marjoram'])).toBe(
       'MIDI/OSC-bridged with a private project.'
     );
-    expect(redactNames('theatre and theater-goers', ['marjoram'])).toBe('theatre and theater-goers');
+    expect(redactNames('theatre and theater-goers', ['marjoram'])).toBe(
+      'theatre and theater-goers'
+    );
     expect(redactNames('Marjoram drives the lights', ['marjoram'])).toBe(
       'a private project drives the lights'
     );

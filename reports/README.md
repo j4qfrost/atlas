@@ -31,11 +31,7 @@ Examples worth surfacing here: `feverfew/artifacts/sweep-*.md`,
 `feverfew/artifacts/<target>/<date>/blue-team-recommendations.md`,
 `~/infra/caddy/README.md`.
 
-## Publishing to the deployed atlas
+## Publishing
 
-`reports/*.md` (top level) are **gitignored** — local/private working area, never deployed.
-To publish a report, move it to **`reports/published/`** (committed) and ensure it has
-`--- public: true ---` frontmatter. The Hetzner deploy sets `ATLAS_REPORTS_DIR=/app/reports/published`,
-so committed reports there appear at `https://atlas.legionofweird.dev/reports` (public ones) after the
-auto-deploy pipeline runs. Private (no `public: true`) reports under `published/` show only on the
-tailnet-internal `/workspace/reports`.
+The deployed atlas reads reports from `ATLAS_REPORTS_DIR`, synced privately. Reports are never
+committed to this repo.

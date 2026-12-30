@@ -100,7 +100,9 @@ describe('frameDocument', () => {
   it('nonces its one executable script and embeds code only as inert base64 data', () => {
     const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
     expect(nonce).toBeTruthy();
-    const executable = [...html.matchAll(/<script(?![^>]*type="application\/(json|octet-stream)")[^>]*>/g)];
+    const executable = [
+      ...html.matchAll(/<script(?![^>]*type="application\/(json|octet-stream)")[^>]*>/g)
+    ];
     expect(executable).toHaveLength(1);
     expect(executable[0][0]).toContain(`nonce="${nonce}"`);
     expect(html).not.toContain('alert(1)'); // wasm_exec.js is base64, never raw markup

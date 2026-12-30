@@ -35,7 +35,11 @@ export function graphCommand(
   const target = symbol.trim();
   // A copy action should always produce a single line. Reject control characters even
   // though they would remain quoted, since terminals can act on them before parsing.
-  if (safe === null || !target || /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(symbol + file + ref)) {
+  if (
+    safe === null ||
+    !target ||
+    /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(symbol + file + ref)
+  ) {
     return null;
   }
   const args = ['forge graph'];

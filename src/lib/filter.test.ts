@@ -21,8 +21,21 @@ const rec = (over: Partial<ProjectRecord>): ProjectRecord => ({
 
 const sample: ProjectRecord[] = [
   rec({ name: 'moot', stack: 'rust', kind: 'orchestrator', domains: ['llm'], ml_bound: true }),
-  rec({ name: 'mugwort', stack: 'dart', kind: 'app', domains: ['travel'], ml_bound: true, runtime: 'mobile' }),
-  rec({ name: 'marigold', stack: 'elixir', kind: 'web-service', domains: ['finance'], blurb: 'bookkeeping ledger' })
+  rec({
+    name: 'basil-app',
+    stack: 'dart',
+    kind: 'app',
+    domains: ['travel'],
+    ml_bound: true,
+    runtime: 'mobile'
+  }),
+  rec({
+    name: 'marigold',
+    stack: 'elixir',
+    kind: 'web-service',
+    domains: ['finance'],
+    blurb: 'bookkeeping ledger'
+  })
 ];
 
 describe('filterProjects', () => {
@@ -37,12 +50,12 @@ describe('filterProjects', () => {
 
   it('ORs within an axis', () => {
     const out = filterProjects(sample, { ...emptyFacets(), stack: ['rust', 'dart'] });
-    expect(out.map((p) => p.name).sort()).toEqual(['mugwort', 'moot']);
+    expect(out.map((p) => p.name).sort()).toEqual(['basil-app', 'moot']);
   });
 
   it('ANDs across axes', () => {
     const out = filterProjects(sample, { ...emptyFacets(), stack: ['dart'], ml_bound: ['true'] });
-    expect(out.map((p) => p.name)).toEqual(['mugwort']);
+    expect(out.map((p) => p.name)).toEqual(['basil-app']);
   });
 
   it('matches array-valued domain facet', () => {

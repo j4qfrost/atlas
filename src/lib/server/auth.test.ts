@@ -17,9 +17,9 @@ describe('checkBasicAuth', () => {
     expect(checkBasicAuth(null, 'guest', 'hunter2')).toBe(false);
     expect(checkBasicAuth('Bearer abc', 'guest', 'hunter2')).toBe(false);
     expect(checkBasicAuth('Basic !!!notbase64', 'guest', 'hunter2')).toBe(false);
-    expect(
-      checkBasicAuth(`Basic ${Buffer.from('noseparator').toString('base64')}`, 'g', 'p')
-    ).toBe(false);
+    expect(checkBasicAuth(`Basic ${Buffer.from('noseparator').toString('base64')}`, 'g', 'p')).toBe(
+      false
+    );
   });
 
   it('handles passwords that contain colons', () => {

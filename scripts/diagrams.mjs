@@ -17,6 +17,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { GENERIC_NAMES, namesRe } from '../src/lib/merge.js';
 import { readJson, readJsonSync, sha256, writeAtomic } from '../src/lib/server/fsx.js';
 import './cli.mjs'; // Node >= 26 guard (main() below runs under import.meta.main)
+import { dataRoot } from './data-root.mjs';
 import { enrichmentCoverage } from './d2nodes.mjs';
 import {
   ENGINES,
@@ -27,15 +28,11 @@ import {
   scoreSvg
 } from './untangle.mjs';
 
-// The atlas root. From the CLI / vite plugin this file sits in scripts/; once the SvelteKit server
+// The data root (data-root.mjs). From the CLI / vite plugin this file sits in scripts/; once the SvelteKit server
 // bundles it (the live editor renders on save) import.meta.url points into build/, so fall back to
 // ATLAS_ROOT or the working directory (both deploys run from the atlas root).
 const HERE = import.meta.dirname;
-export const ROOT = process.env.ATLAS_ROOT
-  ? resolve(process.env.ATLAS_ROOT)
-  : basename(HERE) === 'scripts'
-    ? resolve(HERE, '..')
-    : process.cwd();
+export const ROOT = dataRoot(basename(HERE) === 'scripts' ? resolve(HERE, '..') : process.cwd());
 export const SRC_DIR = join(ROOT, 'diagrams');
 export const OUT_DIR = join(ROOT, 'data', 'diagrams');
 export const MANIFEST = join(ROOT, 'data', 'diagrams.json');

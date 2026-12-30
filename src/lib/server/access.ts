@@ -2,7 +2,7 @@
 //
 // Every atlas resource maps to a Forgejo repository:
 //   project <p>             → the repo in its `repo.forgejo` URL (e.g. j4qfrost/moot)
-//   namespace portfolio|ideas → the namespace repo (ATLAS_NAMESPACE_REPO, default the atlas repo)
+//   namespace portfolio|ideas → the namespace repo (ATLAS_NAMESPACE_REPO, default atlas-data)
 //   owner surfaces (workspace notes, resumes, private reports, migration tracker)
 //                           → `admin` on the namespace repo
 //
@@ -67,7 +67,7 @@ export function namespaceRepo(): string {
   return (
     process.env.ATLAS_NAMESPACE_REPO?.trim() ||
     process.env.ATLAS_STUDIO_REPO?.trim() ||
-    'j4qfrost/atlas'
+    'j4qfrost/atlas-data'
   ).toLowerCase();
 }
 

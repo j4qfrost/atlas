@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONFIDENTIAL,
   computeVisibility,
   isShowcaseCandidate,
   mergeProjects,
@@ -61,8 +60,7 @@ describe('computeVisibility (remotes are the source of truth)', () => {
   });
 
   it('keeps confidential projects internal even when readable', () => {
-    const name = [...CONFIDENTIAL][0];
-    expect(computeVisibility(raw({ name }), yml(), true)).toBe('internal');
+    expect(computeVisibility(raw({ name: 'secret' }), yml(), true, ['secret'])).toBe('internal');
   });
 });
 

@@ -12,9 +12,6 @@
  * @typedef {import('./types').Visibility} Visibility
  */
 
-/** Projects that must never appear in the public view regardless of their tags. */
-export const CONFIDENTIAL = new Set(['private-docs']);
-
 /**
  * Absolute base dir whose subprojects this atlas instance maps. Must match the host the forge
  * ledger runs on (both are snowman), because a session's `project_root` is the absolute cwd
@@ -133,11 +130,12 @@ const TOP_NEIGHBORS = 8;
  * @param {RawProject} raw
  * @param {YmlTag | undefined} yml
  * @param {boolean | undefined} readable  source anonymously readable on a remote?
+ * @param {readonly string[]} [confidential]  names that never go public
  * @returns {Visibility}
  */
-export function computeVisibility(raw, yml, readable) {
+export function computeVisibility(raw, yml, readable, confidential = []) {
   if (readable !== true) return 'internal';
-  if (!isShowcaseCandidate(raw, yml)) return 'internal';
+  if (!isShowcaseCandidate(raw, yml, confidential)) return 'internal';
   return 'public';
 }
 
@@ -147,9 +145,10 @@ export function computeVisibility(raw, yml, readable) {
  *
  * @param {RawProject} raw
  * @param {YmlTag | undefined} yml
+ * @param {readonly string[]} [confidential]
  */
-export function isShowcaseCandidate(raw, yml) {
-  if (CONFIDENTIAL.has(raw.name)) return false;
+export function isShowcaseCandidate(raw, yml, confidential = []) {
+  if (confidential.includes(raw.name)) return false;
   if (!yml) return false;
   if (yml.scope !== 'originated') return false;
   if (raw.status === 'deprecated' || yml.status === 'archived') return false;
@@ -167,9 +166,18 @@ export function isShowcaseCandidate(raw, yml) {
  * @param {Group[]} sources.groups              .project-index/groups.json
  * @param {Record<string, string>} [sources.github]  name → GitHub web URL (from each checkout's git remotes)
  * @param {Record<string, boolean>} [sources.readable]  name → source anonymously readable on a remote
+ * @param {readonly string[]} [sources.confidential]  names that never go public
  * @returns {ProjectRecord[]} sorted by name
  */
-export function mergeProjects({ raw, yml, neighbors, groups, github = {}, readable = {} }) {
+export function mergeProjects({
+  raw,
+  yml,
+  neighbors,
+  groups,
+  github = {},
+  readable = {},
+  confidential = []
+}) {
   // name -> { label, cohesion } from the k-means groups
   /** @type {Record<string, { label: string; cohesion: number }>} */
   const groupOf = {};
@@ -204,7 +212,7 @@ export function mergeProjects({ raw, yml, neighbors, groups, github = {}, readab
         // check (projects-meta .project-index/remote_visibility.py). Never decides visibility.
         public: readable[p.name] ?? tag?.public === true,
         notes: tag?.notes,
-        visibility: computeVisibility(p, tag, readable[p.name]),
+        visibility: computeVisibility(p, tag, readable[p.name], confidential),
         neighbors: (neighbors[p.name] ?? []).slice(0, TOP_NEIGHBORS),
         group: groupOf[p.name] ?? null,
         repo: {

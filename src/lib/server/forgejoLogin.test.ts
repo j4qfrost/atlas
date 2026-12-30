@@ -5,7 +5,7 @@ import { completeLogin, SESSION_COOKIE, STATE_COOKIE, TOKEN_COOKIE } from './oau
 import { seal } from './session';
 
 const secret = 'x'.repeat(40);
-const to = '/project/playtest';
+const to = '/project/example-app';
 
 afterEach(() => {
   dropCachedAccess();
@@ -85,7 +85,7 @@ async function callback(status: number, location: string) {
 }
 
 it('explains rejected Forgejo grants before issuing cookies and keeps the original destination', async () => {
-  expect(await callback(403, '/login?error=forgejo-grant&to=%2Fproject%2Fplaytest')).toEqual([]);
+  expect(await callback(403, '/login?error=forgejo-grant&to=%2Fproject%2Fexample-app')).toEqual([]);
 });
 
 it('allows sign-in with a valid but empty repository list', async () => {

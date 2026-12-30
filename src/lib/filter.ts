@@ -78,8 +78,7 @@ export function filterProjects(
   query = ''
 ): ProjectRecord[] {
   return records.filter(
-    (p) =>
-      matchesQuery(p, query) && FACET_AXES.every((axis) => matchesAxis(p, axis, facets[axis]))
+    (p) => matchesQuery(p, query) && FACET_AXES.every((axis) => matchesAxis(p, axis, facets[axis]))
   );
 }
 
