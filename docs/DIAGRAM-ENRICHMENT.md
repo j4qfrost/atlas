@@ -94,7 +94,7 @@ viewer ──GET /diagrams/<o>/<n>/explain?node=id──▶ box (cache, signals,
                                                    │ ATLAS_EXPLAIN_API (tailnet :8452)
                                                    ▼
                        snowman: scripts/explain-server.mjs ── retrieval (explain-context.mjs)
-                                                           └─ qwen3:4b via Ollama (explain-core.mjs)
+                                                           └─ gemma4:12b via Ollama (explain-core.mjs)
 Claude Code ──MCP stdio──▶ scripts/explain-mcp.mjs (same retrieval + explainer)
 ```
 
@@ -155,7 +155,7 @@ tailscale serve --bg --tcp 8452 tcp://127.0.0.1:8087
 claude mcp add atlas-explain -- node ~/Projects/atlas/scripts/explain-mcp.mjs
 ```
 
-Env: `ATLAS_EXPLAIN_MODEL` (default `qwen3:4b`), `OLLAMA_URL`, `ATLAS_EXPLAIN_TOKEN` (optional
+Env: `ATLAS_EXPLAIN_MODEL` (default `gemma4:12b`), `OLLAMA_URL`, `ATLAS_EXPLAIN_TOKEN` (optional
 bearer between box and snowman), `ATLAS_WORKSPACE_ROOT` (default `~/Projects`),
 `ATLAS_EXPLAIN_DIR` (box cache, default `.explain-cache/`), `ATLAS_UNTANGLE=0` (disable the
 harness).

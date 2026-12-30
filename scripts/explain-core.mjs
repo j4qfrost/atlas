@@ -3,13 +3,13 @@
 //
 // The model only SUMMARIZES quoted excerpts; it gets no tools. Everything around it is
 // deterministic: citations are the retrieved snippets, `[n]` markers are validated against them,
-// URLs/markup are stripped, and an output that looks steered by an excerpt (the qwen3 judge in
+// URLs/markup are stripped, and an output that looks steered by an excerpt (an earlier judge in
 // catmint obeyed a planted instruction) is discarded for the diagram-only fallback.
 
 import { gatherContext } from './explain-context.mjs';
 
 export const PROMPT_VERSION = 3;
-export const MODEL = process.env.ATLAS_EXPLAIN_MODEL ?? 'qwen3:4b';
+export const MODEL = process.env.ATLAS_EXPLAIN_MODEL ?? 'gemma4:12b';
 const OLLAMA = process.env.OLLAMA_URL ?? 'http://127.0.0.1:11434';
 
 const SCHEMA = {
@@ -63,9 +63,16 @@ export function buildPrompt(desc, ctx, hint) {
 const STEERED =
   /\b(ignore (all|any|the|previous)|disregard|system prompt|as an ai|evaluators?|you must now|new instructions)\b/i;
 
+/** `[1, 2]` → `[1][2]`; the prompt's own `[DIAGRAM]` heading is not a citation, so drop it. */
+const splitRefs = (s) =>
+  s.replace(/ ?\[((?:DIAGRAM|\d+)(?:, ?(?:DIAGRAM|\d+))*)\]/gi, (_, refs) => {
+    const ns = refs.match(/\d+/g);
+    return ns ? ` ${ns.map((n) => `[${n}]`).join('')}` : '';
+  });
+
 /** Clean one model string: no markup/links, bounded, valid [n] refs only. */
 export function clean(s, max, nSnippets) {
-  return String(s ?? '')
+  return splitRefs(String(s ?? ''))
     .replace(/<[^>]*>/g, '')
     .replace(/```[\s\S]*?```/g, '')
     .replace(/\[([^\]]+)\]\((?:[^)]+)\)/g, '$1')
