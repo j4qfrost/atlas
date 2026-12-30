@@ -12,7 +12,7 @@
 
 import { checkBasicAuth } from '$lib/server/auth';
 import { isCrossSiteWrite } from '$lib/server/sameOrigin';
-import { currentView } from '$lib/server/data';
+import { currentView, refreshVisibility } from '$lib/server/data';
 import { Access } from '$lib/server/access';
 import { authEnabled } from '$lib/server/oauth';
 import { requestContext } from '$lib/server/requestView';
@@ -73,6 +73,9 @@ export const handle: Handle = async ({ event, resolve }) => {
       });
     }
   }
+
+  // before anything reads a project: has a public repo gone private on Forgejo?
+  await refreshVisibility();
 
   if (!authEnabled()) {
     const view = currentView();
