@@ -230,6 +230,17 @@ export interface Tokens {
   exp: number;
 }
 
+// Forgejo 17 uses unauthorized_client for several different code-exchange failures.
+// Log only fixed categories: token endpoint responses can include sensitive data.
+const exchangeReasons = new Map([
+  ['invalid client secret', 'client-secret'],
+  ['invalid empty client secret', 'client-secret'],
+  ['unexpected redirect URI', 'redirect-uri'],
+  ['redirect_uri does not match the authorization request', 'redirect-uri'],
+  ['client is not authorized', 'authorization-code'],
+  ['failed PKCE code challenge', 'pkce']
+]);
+
 async function tokenRequest(p: Provider, body: URLSearchParams): Promise<Tokens> {
   body.set('client_id', p.clientId);
   body.set('client_secret', p.clientSecret);
@@ -244,8 +255,19 @@ async function tokenRequest(p: Provider, body: URLSearchParams): Promise<Tokens>
     refresh_token?: string;
     expires_in?: number;
     error?: string;
+    error_description?: string;
   };
-  if (!r.ok || !j.access_token) throw new Error(`token request failed: ${j.error ?? r.status}`);
+  if (!r.ok || !j?.access_token) {
+    if (
+      p.id === 'forgejo' &&
+      body.get('grant_type') === 'authorization_code' &&
+      j?.error === 'unauthorized_client'
+    ) {
+      const reason = exchangeReasons.get(j.error_description ?? '') ?? 'unspecified';
+      throw new Error(`token request failed: unauthorized_client (${reason})`);
+    }
+    throw new Error(`token request failed: HTTP ${r.status}`);
+  }
   return {
     access: j.access_token,
     refresh: j.refresh_token ?? null,
