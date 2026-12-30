@@ -50,8 +50,8 @@ async function main() {
     if (url) github[p.name] = url;
   }
 
-  // Public vs private comes from the remotes, not from projects-tags.yml: probe the showcase
-  // candidates' GitHub/Forgejo repos anonymously (scripts/public-check.mjs), then merge with
+  // Public vs private comes from Forgejo, not from projects-tags.yml: probe the showcase
+  // candidates' Forgejo repos anonymously (scripts/public-check.mjs), then merge with
   // that fact. Non-candidates (forks, deprecated, confidential) stay internal regardless.
   const draft = mergeProjects({ raw, yml, neighbors, groups, github });
   const candidates = draft.filter((p) =>
@@ -63,18 +63,18 @@ async function main() {
   const { readable, unknown } = await resolveReadable(candidates);
   if (unknown.length) {
     console.error(
-      `✗ couldn't reach the remotes of ${unknown.length} project(s) — refusing to guess visibility:\n${unknown.map((u) => `  ${u.name}: ${u.urls.join(', ')}`).join('\n')}\n  (network down or rate-limited? retry in a minute)`
+      `✗ couldn't reach the Forgejo repos of ${unknown.length} project(s) — refusing to guess visibility:\n${unknown.map((u) => `  ${u.name}: ${u.urls.join(', ')}`).join('\n')}\n  (network down or rate-limited? retry in a minute)`
     );
     process.exit(1);
   }
   const projects = mergeProjects({ raw, yml, neighbors, groups, github, readable });
-  // Drift report: where the hand-edited yml disagrees with the remotes (fix with
+  // Drift report: where the yml disagrees with Forgejo (fix with
   // projects-meta's `.project-index/remote_visibility.py --write`).
   for (const p of candidates) {
     const flag = yml[p.name]?.public === true;
     if (flag !== readable[p.name]) {
       console.warn(
-        `⚠ ${p.name}: projects-tags.yml says public=${flag}, remotes say ${readable[p.name] ? 'readable' : 'private'} → ${readable[p.name] ? 'public' : 'internal'}`
+        `⚠ ${p.name}: projects-tags.yml says public=${flag}, Forgejo says ${readable[p.name] ? 'readable' : 'private'} → ${readable[p.name] ? 'public' : 'internal'}`
       );
     }
   }

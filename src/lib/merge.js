@@ -123,8 +123,8 @@ const TOP_NEIGHBORS = 8;
 /**
  * Decide whether a project may appear in the public-facing view.
  *
- * Public/private is NOT configured here: the source of truth is the remotes. `readable` is
- * whether an anonymous visitor can read the source on GitHub or Forgejo (resolved by
+ * Public/private is NOT configured here: the source of truth is Forgejo. `readable` is
+ * whether an anonymous visitor can read the project's Forgejo repo (resolved by
  * `pnpm sync` → scripts/public-check.mjs). On top of that, atlas applies its own SHOWCASE
  * policy: only `scope: originated` work (never forks/mirrors — the originated-vs-forked rule),
  * not deprecated/archived, not on the confidential denylist. A project with no yml entry, or

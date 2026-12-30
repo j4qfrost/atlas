@@ -47,10 +47,12 @@ describe('public visibility from remotes (anonymous git smart-HTTP)', () => {
     expect(await probe(GH('zzz'), f)).toBe('unknown'); // network error
   });
 
-  it('readable when ANY remote is public; private when all are; no remote = private; unreachable = unknown', async () => {
+  it('Forgejo alone decides: a public GitHub mirror never makes a private project public', async () => {
     const f = fakeFetch({
       [refs(GH('lavender'))]: { status: 200, type: ADV },
+      [refs(FJ('lavender'))]: { status: 401 },
       [refs(FJ('moot'))]: { status: 200, type: ADV },
+      [refs(GH('flaky'))]: { status: 200, type: ADV },
       [refs(GH('comfrey'))]: { status: 401 },
       [refs(FJ('comfrey'))]: { status: 401 },
       [refs(FJ('tsuzuki'))]: { status: 401 },
@@ -62,13 +64,13 @@ describe('public visibility from remotes (anonymous git smart-HTTP)', () => {
         rec('moot', null, FJ('moot')),
         rec('comfrey', GH('comfrey'), FJ('comfrey')),
         rec('tsuzuki', null, FJ('tsuzuki')),
-        rec('nowhere', null, null),
-        rec('flaky', null, FJ('flaky'))
+        rec('nowhere', GH('lavender'), null),
+        rec('flaky', GH('flaky'), FJ('flaky'))
       ],
       f
     );
     expect(readable).toEqual({
-      lavender: true,
+      lavender: false,
       moot: true,
       comfrey: false,
       tsuzuki: false,
