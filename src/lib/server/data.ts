@@ -14,20 +14,43 @@ import { Access, atLeast, repoSlug, type Level } from './access';
 import { perRequest, requestAccess, requestContext, requestView } from './requestView';
 import projectsData from '$data/projects.json';
 import { PLAYTEST } from './instance';
+import { LiveVisibility, askForgejo, liveVisibilityEnabled } from './liveVisibility';
 import type { ProjectRecord, Visibility } from '../types.js';
 
-const ALL = projectsData as unknown as ProjectRecord[];
+const SNAPSHOT = projectsData as unknown as ProjectRecord[];
 
-/**
- * Every public-visibility project, scrubbed for the public view. Static per process (the snapshot
- * is), so built once.
- */
-const PUBLIC_PROJECTS = (() => {
-  const pub = ALL.filter((p) => p.visibility === 'public' && p.name !== PLAYTEST);
+const live = new LiveVisibility(
+  SNAPSHOT.filter((p) => p.visibility === 'public'),
+  askForgejo
+);
+
+/** Re-check public repos on Forgejo when due; the hook awaits it once per request. */
+export const refreshVisibility = (): Promise<void> =>
+  liveVisibilityEnabled() ? live.refresh() : Promise.resolve();
+
+/** Every public-visibility project, scrubbed for the public view. */
+function publicOnly(all: ProjectRecord[]): ProjectRecord[] {
+  const pub = all.filter((p) => p.visibility === 'public' && p.name !== PLAYTEST);
   const names = new Set(pub.map((p) => p.name));
-  const internal = ALL.filter((p) => !names.has(p.name)).map((p) => p.name);
+  const internal = all.filter((p) => !names.has(p.name)).map((p) => p.name);
   return pub.map((p) => scrubForPublic(p, names, internal));
-})();
+}
+
+let current = { key: '', all: SNAPSHOT, pub: publicOnly(SNAPSHOT) };
+
+/** The snapshot with live visibility applied; rebuilt only when that changes. */
+function projects() {
+  const hidden = liveVisibilityEnabled() ? live.hidden() : [];
+  const key = hidden.join();
+  if (key !== current.key) {
+    const all = SNAPSHOT.map((p) =>
+      hidden.includes(p.name) ? { ...p, visibility: 'internal' as const } : p
+    );
+    current = { key, all, pub: publicOnly(all) };
+    SCRUBBED.clear();
+  }
+  return current;
+}
 
 /**
  * The coarse view: 'internal' = the viewer sees everything (owner / site admin); 'public' = the
@@ -47,7 +70,7 @@ export function currentAccess(): Access {
 
 /** The viewer's level on one project (by record or name). */
 export function projectLevel(p: ProjectRecord | string): Level {
-  const rec = typeof p === 'string' ? ALL.find((r) => r.name === p) : p;
+  const rec = typeof p === 'string' ? projects().all.find((r) => r.name === p) : p;
   if (!rec) return 'none';
   const access = currentAccess();
   // The private playtest must not inherit the internal view, namespace admin,
@@ -84,10 +107,11 @@ const SCRUBBED = new Map<string, ProjectRecord[]>();
 export function loadProjects(): ProjectRecord[] {
   return perRequest('projects', () => {
     const access = currentAccess();
+    const { all } = projects();
     if (access.isSiteAdmin || access.owner) {
-      return projectLevel(PLAYTEST) === 'none' ? ALL.filter((p) => p.name !== PLAYTEST) : ALL;
+      return projectLevel(PLAYTEST) === 'none' ? all.filter((p) => p.name !== PLAYTEST) : all;
     }
-    const readable = ALL.filter((p) => atLeast(projectLevel(p), 'read'));
+    const readable = all.filter((p) => atLeast(projectLevel(p), 'read'));
     // the internal annotation is fine for someone Forgejo lets write the project
     const writers = new Set(
       readable.filter((p) => p.notes && atLeast(projectLevel(p), 'write')).map((p) => p.name)
@@ -97,7 +121,7 @@ export function loadProjects(): ProjectRecord[] {
     let out = SCRUBBED.get(key);
     if (!out) {
       const names = new Set(readable.map((p) => p.name));
-      const hidden = ALL.filter((p) => !names.has(p.name)).map((p) => p.name);
+      const hidden = all.filter((p) => !names.has(p.name)).map((p) => p.name);
       out = readable.map((p) => {
         const scrubbed = scrubForPublic(p, names, hidden);
         return writers.has(p.name) ? { ...scrubbed, notes: p.notes } : scrubbed;
@@ -125,7 +149,7 @@ export function findProject(name: string): ProjectRecord | undefined {
  * when the viewer happens to be signed in.
  */
 export function publicProjects(): ProjectRecord[] {
-  return PUBLIC_PROJECTS;
+  return projects().pub;
 }
 
 /**

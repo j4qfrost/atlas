@@ -139,6 +139,6 @@ export async function cardResponse(
     png = fresh;
   }
   return new Response(png, {
-    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600' }
+    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=300' }
   });
 }
