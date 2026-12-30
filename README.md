@@ -111,6 +111,13 @@ diagrams/<owner>/<name>.d2        source (committed) — leading `# title:` / `#
 - **Requires** the d2 CLI for rendering (`go install oss.terrastruct.com/d2@v0.7.2`). The
   default theme is D2 Dark Mauve (200). Claude sessions have the `d2` MCP server for drafting.
 
+## API and MCP
+
+`/api` (**API** in the header) documents the HTTP endpoints and the local `atlas-explain` MCP
+server; `/openapi.json` is the same spec as OpenAPI 3.1. Studio endpoints are listed only for
+editors. The spec lives in `src/lib/apiSpec.ts`, and its test fails when a route is added or
+removed without updating it. MCP tool definitions live in `scripts/explain-tools.mjs`.
+
 ## Integrations (the "all services" seam)
 
 Every adapter under `src/lib/server/integrations/` is server-only, reads its config from the

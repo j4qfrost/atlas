@@ -14,6 +14,7 @@
     ...(data.hasDiagrams ? [{ href: '/diagrams', label: 'Diagrams' }] : []),
     ...(data.hasPlayground ? [{ href: '/playground', label: 'Playground' }] : []),
     ...(data.editor ? [{ href: '/studio', label: 'Studio' }] : []),
+    { href: '/api', label: 'API' },
     ...(data.view === 'internal'
       ? [
           { href: '/workspace', label: 'Workspace' },
