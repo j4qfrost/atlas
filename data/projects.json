@@ -1,0 +1,163 @@
+[
+  {
+    "name": "atlas",
+    "path": "atlas",
+    "stack": "typescript",
+    "kind": "web-service",
+    "status": "v0.1",
+    "blurb": "A SvelteKit portfolio platform that showcases and links every ~/Projects subproject. Renders the project-tags and .project-index metadata as faceted browse, free-text and semantic search (Ollama embeddings), related-works, and embedding-derived orchestration groups, behind a graceful-degradation integration seam for live Forgejo + Actions CI status and future services. Two views: internal (all projects) and public (originated subset).",
+    "domains": [
+      "portfolio-showcase",
+      "dev-tooling",
+      "knowledge-management"
+    ],
+    "substrates": [
+      "ollama-llm",
+      "embeddings",
+      "forgejo-ci"
+    ],
+    "related": [
+      "moot"
+    ],
+    "language": "typescript",
+    "type": "app",
+    "runtime": "web",
+    "scope": "originated",
+    "ml_bound": true,
+    "at_protocol": false,
+    "public": true,
+    "visibility": "public",
+    "neighbors": [],
+    "group": {
+      "label": "benchmark-eval/devtools-ci",
+      "cohesion": 0.781
+    },
+    "repo": {
+      "forgejo": "https://git.legionofweird.dev/j4qfrost/atlas",
+      "github": null
+    }
+  },
+  {
+    "name": "example-app",
+    "path": "example-app",
+    "stack": "typescript",
+    "kind": "app",
+    "status": "active",
+    "blurb": "A made-up private project, here so the sample data exercises the visibility rules.",
+    "domains": [
+      "example"
+    ],
+    "substrates": [],
+    "related": [
+      "atlas"
+    ],
+    "language": "typescript",
+    "type": "app",
+    "runtime": "web",
+    "scope": "originated",
+    "ml_bound": false,
+    "at_protocol": false,
+    "public": false,
+    "visibility": "internal",
+    "neighbors": [],
+    "group": null,
+    "repo": {
+      "forgejo": "https://git.legionofweird.dev/j4qfrost/example-app",
+      "github": null
+    }
+  },
+  {
+    "name": "example-cli",
+    "path": "example-cli",
+    "stack": "typescript",
+    "kind": "cli",
+    "status": "active",
+    "blurb": "A made-up private project, here so the sample data exercises the visibility rules.",
+    "domains": [
+      "example"
+    ],
+    "substrates": [],
+    "related": [
+      "atlas"
+    ],
+    "language": "typescript",
+    "type": "cli",
+    "runtime": "web",
+    "scope": "originated",
+    "ml_bound": false,
+    "at_protocol": false,
+    "public": false,
+    "visibility": "internal",
+    "neighbors": [],
+    "group": null,
+    "repo": {
+      "forgejo": "https://git.legionofweird.dev/j4qfrost/example-cli",
+      "github": null
+    }
+  },
+  {
+    "name": "example-lib",
+    "path": "example-lib",
+    "stack": "typescript",
+    "kind": "library",
+    "status": "active",
+    "blurb": "A made-up private project, here so the sample data exercises the visibility rules.",
+    "domains": [
+      "example"
+    ],
+    "substrates": [],
+    "related": [
+      "atlas"
+    ],
+    "language": "typescript",
+    "type": "library",
+    "runtime": "web",
+    "scope": "originated",
+    "ml_bound": false,
+    "at_protocol": false,
+    "public": false,
+    "visibility": "internal",
+    "neighbors": [],
+    "group": null,
+    "repo": {
+      "forgejo": "https://git.legionofweird.dev/j4qfrost/example-lib",
+      "github": null
+    }
+  },
+  {
+    "name": "moot",
+    "path": "moot",
+    "stack": "rust",
+    "kind": "orchestrator",
+    "status": "shipped",
+    "blurb": "A multi-agent ideation engine. Five opinionated AI persona-agents converse (collaboration mode) or work alone (silo mode); Smith arbitrates. MoE gating router, RAG guest experts. The orchestration tenant of the hearth cluster.",
+    "domains": [
+      "agentic-orchestration",
+      "ml-llm-infra"
+    ],
+    "substrates": [
+      "ollama-llm",
+      "rag",
+      "panel-of-experts",
+      "hearth-tenant"
+    ],
+    "related": [],
+    "language": "rust",
+    "type": "agent_pipeline",
+    "runtime": "cli",
+    "scope": "originated",
+    "ml_bound": true,
+    "at_protocol": false,
+    "public": true,
+    "visibility": "public",
+    "neighbors": [],
+    "group": {
+      "label": "ml-llm-infra/agentic-orchestration",
+      "cohesion": 0.798
+    },
+    "repo": {
+      "forgejo": "https://git.legionofweird.dev/j4qfrost/moot",
+      "github": null
+    }
+  }
+]

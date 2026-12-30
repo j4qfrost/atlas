@@ -1,0 +1,31 @@
+# title: Diagram hot reload
+# caption: Save a .d2 file (or in the studio) → d2 renders → the image swaps in place over HMR.
+
+direction: down
+
+author: Author {
+  shape: person
+}
+editor: "studio\n/studio"
+src: "diagrams/<project>/<name>.d2" {shape: page}
+
+vite: "vite dev" {
+  watcher: chokidar watcher
+  plugin: vite-plugin-d2.mjs {shape: hexagon}
+  watcher -> plugin: change (60ms debounce)
+}
+
+d2: "d2 CLI\n(Go, stdin → stdout)" {shape: rectangle; style.stroke-dash: 3}
+out: "data/diagrams/*.svg\n+ diagrams.json" {shape: stored_data}
+browser: Browser {
+  img: "<Diagram> img ?v=svgSha"
+}
+
+author -> src: save in your editor
+author -> editor: type
+editor -> src: "PUT …/source (⌘S / autosave)"
+src -> vite.watcher
+vite.plugin -> d2: render
+d2 -> out: "ok → write\nerror → keep last good"
+vite.plugin -> browser: "HMR 'atlas:diagram'"
+browser.img -> out: "GET …/name.svg (view-gated)"

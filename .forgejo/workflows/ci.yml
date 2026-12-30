@@ -1,0 +1,55 @@
+# CI for the public atlas code, on the sample dataset. No deploy here: a green push to main asks the
+# private atlas-data repo to deploy, which holds the server config, the secrets and the real data.
+name: ci
+on:
+  pull_request: {}
+  push: {}
+
+defaults:
+  run:
+    shell: sh
+
+jobs:
+  app:
+    runs-on: docker
+    container:
+      image: node:26-bookworm
+    steps:
+      - name: checkout
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          u=${FORGE_CLONE_BASE:-https://git.legionofweird.dev}
+          git init -q
+          git -c http.extraHeader="Authorization: token $TOKEN" fetch -q "$u/$REPO.git" "$REF"
+          git checkout -qf "$SHA" 2>/dev/null || git checkout -qf FETCH_HEAD
+      - name: no private projects named
+        env:
+          ATLAS_PRIVATE_NAMES: ${{ secrets.ATLAS_PRIVATE_NAMES }}
+        run: node scripts/check-private.mjs
+      - name: app
+        run: |
+          npm install -g "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+          pnpm exec svelte-kit sync
+          pnpm check
+          pnpm lint
+          pnpm test
+          pnpm build
+  request-deploy:
+    runs-on: docker
+    needs: [app]
+    if: github.event_name == 'push' && github.ref_name == 'main'
+    container:
+      image: node:26-bookworm
+    steps:
+      - name: ask atlas-data to deploy
+        env:
+          TOKEN: ${{ secrets.ATLAS_DEPLOY_TOKEN }}
+        run: |
+          curl -fsS -X POST -H "Authorization: token $TOKEN" -H 'content-type: application/json' \
+            -d '{"ref":"main"}' \
+            https://git.legionofweird.dev/api/v1/repos/j4qfrost/atlas-data/actions/workflows/ci.yml/dispatches

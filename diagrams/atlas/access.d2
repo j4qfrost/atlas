@@ -1,0 +1,44 @@
+# title: Access control (Forgejo is the source of truth)
+# caption: Who sees and edits what is read from Forgejo repo permissions per request, with the viewer's own token. Grants are Forgejo collaborators and org teams.
+
+direction: right
+
+viewer: Viewer {shape: person}
+
+forgejo: Forgejo {
+  oauth: "OAuth2 / OIDC\nscope: openid profile read:repository"
+  repos: "GET /api/v1/user/repos\nowned · collaborator · org team"
+  grants: "grants (managed here)\nCollaborators · Teams" {shape: stored_data}
+  grants -> repos: "permissions\nadmin / push / pull"
+}
+
+atlas: atlas server {
+  callback: "/auth/callback\nsession cookie (signed)\n+ token cookie (AES-256-GCM)"
+  hook: "hooks.server.ts → viewer.ts\nrefresh near expiry · 401 → sign out" {shape: diamond}
+  cache: "grant cache\n60 s TTL · deduped · stale ≤15 min on outage" {shape: cylinder}
+  access: "Access\nrepo → none / read / write / admin" {shape: hexagon}
+  gates: "gates" {
+    data: "loadProjects\nreadable projects, names scrubbed"
+    diagrams: "ownerVisible / canEdit\nper diagram owner"
+    owner: "requireOwner\nadmin on namespace repo"
+  }
+  hook -> cache
+  cache -> access
+  access -> gates.data
+  access -> gates.diagrams
+  access -> gates.owner
+}
+
+studio: "studio (push mode)" {
+  wt: "one git worktree per editor\nbranch studio-<login>" {shape: stored_data}
+  pr: "PR per editor → main\nonly owners they can write"
+  wt -> pr: commit + push
+}
+
+viewer -> forgejo.oauth: sign in
+forgejo.oauth -> atlas.callback: code → tokens
+viewer -> atlas.hook: every request
+atlas.cache -> forgejo.repos: "miss: viewer's token"
+atlas.gates.diagrams -> studio.wt: "save (write only)"
+allow: "ATLAS_AUTH_ALLOW\n(optional break-glass site admins)" {style.stroke-dash: 3}
+allow -> atlas.access: site admin

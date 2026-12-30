@@ -1,0 +1,23 @@
+{
+  "confidential": [],
+  "playtest": "example-app",
+  "releasePlans": {
+    "example-app": {
+      "name": "Example app",
+      "tasks": [
+        {
+          "id": "local",
+          "phase": "Rehearse",
+          "title": "Run the release checks",
+          "detail": "Run every test on the exact commit you plan to release."
+        },
+        {
+          "id": "review",
+          "phase": "Rehearse",
+          "title": "Review the release",
+          "detail": "Have a second person read the changes."
+        }
+      ]
+    }
+  }
+}

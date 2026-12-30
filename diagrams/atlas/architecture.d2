@@ -1,0 +1,74 @@
+# title: Architecture
+# caption: atlas routes, the view gate, the server integrations seam, and the D2 diagrams feature, all in one SvelteKit process.
+
+direction: down
+
+browser: Browser / crawler {shape: person}
+
+atlas: atlas (SvelteKit 2, adapter-node) {link: repo:atlas
+  hooks: "hooks.server.ts\nview gate + security headers\n(CSP nonce, HSTS, frame-deny)" {shape: diamond}
+  limits: "server/rateLimit.ts + embedGuard.ts\nper-client buckets, query cap,\nembed cache + concurrency cap"
+
+  routes: routes {
+    public: "every view\n/ · /project/:name · /groups · /map\n/diagrams (+ .svg · .d2 source) · /reports · /api/search\n/playground (renders in-browser) · /resume"
+    share: "/s/:id + og.png\nsession share cards (auth-exempt)"
+    internal: "owner-only view\n/resumes · /workspace (notes, trackers, deployments)"
+    editor: "/studio (app group)\nfull diagram editor\n(dev + internal only)"
+  }
+
+  data: "server/data.ts\ncurrentView() + scrubForPublic\nprivate playtest: Forgejo identity + repo grant" {shape: hexagon}
+  diagrams: "server/diagrams.ts\nvisibility-gated SVG + source\n(shared source: comments stripped,\nleak gate re-run, fail closed)" {shape: hexagon}
+  og: "server/og.ts\nsatori + resvg cards"
+
+  seam: "server/integrations/ (Probe, never throws)" {
+    ollama: ollama.ts
+    forgejo: forgejo.ts
+    actions: actions.ts
+    cloudflare: "cloudflare.ts\nread-only / signed-in owner"
+    ledger: ledger.ts
+    # @src src/lib/server/integrations/tsuzuki.ts
+    resumes: resume adapter
+    grafana: "grafana.ts (planned)" {style.stroke-dash: 3}
+    supabase: "supabase.ts (planned)" {style.stroke-dash: 3}
+  }
+}
+
+snapshot: "data/projects.json\n(pnpm sync snapshot)" {shape: stored_data}
+svgs: "data/diagrams/*.svg\n+ diagrams.json" {shape: stored_data}
+d2src: "diagrams/<project>/*.d2" {shape: page}
+
+ollama_svc: Ollama embeddings {shape: cylinder; link: https://ollama.com}
+git: self-hosted Forgejo + Actions CI {shape: cloud}
+# @src forge:ledger/dashboard.py
+ledgersvc: "session-cost ledger\n(internal service)"
+# @src tsuzuki:README.md
+resumesvc: "resume server\n(internal service)"
+energy: "build-energy telemetry (planned)" {style.stroke-dash: 3}
+
+browser -> atlas.hooks: request
+atlas.hooks -> atlas.routes: authorised
+atlas.routes -> atlas.data: load records
+atlas.data -> snapshot: read
+atlas.routes.public -> atlas.diagrams: gallery + project page
+atlas.routes.editor -> atlas.diagrams: preview / save / rename
+atlas.routes.editor -> d2src: "save + commit\n(local checkout, never pushes)"
+atlas.diagrams -> svgs: serve
+d2src -> svgs: "pnpm diagrams / dev plugin"
+atlas.routes.share -> atlas.og: OG image
+atlas.routes.share -> atlas.seam.ledger: session card
+atlas.routes.public -> atlas.limits: anonymous-reachable calls
+atlas.limits -> atlas.seam.ollama: semantic search (cached, capped)
+atlas.routes.public -> atlas.seam.forgejo: repo + CI status
+atlas.routes.public -> atlas.seam.actions
+atlas.routes.internal -> atlas.seam.resumes: "manifest + PDF proxy"
+atlas.routes.internal -> tasks: "deployment checklist"
+tasks: "private task state\nnode:sqlite" {shape: cylinder}
+atlas.routes.internal -> atlas.seam.cloudflare: "explicit check"
+atlas.seam.cloudflare -> cf: "OAuth or scoped token"
+cf: "Cloudflare API\nAccess / D1 / Worker domains" {shape: cloud}
+atlas.seam.ollama -> ollama_svc
+atlas.seam.forgejo -> git
+atlas.seam.actions -> git
+atlas.seam.ledger -> ledgersvc: "read-only JSON API (loopback)"
+atlas.seam.resumes -> resumesvc: "HTTP (loopback)"
+atlas.seam.grafana -> energy: "joules per build" {style.stroke-dash: 3}

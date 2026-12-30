@@ -1,0 +1,18 @@
+{
+  "$comment": "Policy for the PUBLIC resume (scripts/public-resume.mjs). Committed, so it holds rules only, never personal data. The header keeps only the contact segments matched by `keep`; the location segment becomes `region`; everything else (phone, email, ...) is dropped. The build fails closed if a phone number, email address, the original city, tailnet detail, or an internal project name outside `allowInternalNames` survives into the PDF text.",
+  "variant": "master",
+  "region": "Example Region",
+  "keep": [
+    "^(https?://)?github\\.com/[A-Za-z0-9_-]+/?$",
+    "^(https?://)?(www\\.)?linkedin\\.com/in/[A-Za-z0-9_-]+/?$"
+  ],
+  "deny": [
+    "\\(?\\b\\d{3}\\)?[-. ]?\\d{3}[-. ]\\d{4}\\b",
+    "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
+    "\\bts\\.net\\b",
+    "\\b100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.\\d+\\.\\d+\\b",
+    "\\b192\\.168\\.\\d+\\.\\d+\\b",
+    "\\bsnowman\\b"
+  ],
+  "allowInternalNames": []
+}

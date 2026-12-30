@@ -1,0 +1,106 @@
+[
+  {
+    "project": "atlas",
+    "name": "access",
+    "title": "Access control (Forgejo is the source of truth)",
+    "caption": "Who sees and edits what is read from Forgejo repo permissions per request, with the viewer's own token. Grants are Forgejo collaborators and org teams.",
+    "links": [],
+    "sourceSha": "1a7ead38a9f55b3903da5bb1692117290f54278e4476c4b46e87193c5b5ef863",
+    "renderSha": "1a7ead38a9f55b3903da5bb1692117290f54278e4476c4b46e87193c5b5ef863",
+    "svgSha": "4ba4a9591ea9c017c8d46a93403c1a6c677a4f0811ac9970e69ef87e9a92e373",
+    "layout": "dagre",
+    "tangle": {
+      "crossings": 1,
+      "edges": 13
+    }
+  },
+  {
+    "project": "atlas",
+    "name": "architecture",
+    "title": "Architecture",
+    "caption": "atlas routes, the view gate, the server integrations seam, and the D2 diagrams feature, all in one SvelteKit process.",
+    "links": [
+      "atlas"
+    ],
+    "sourceSha": "07a95930a8be5f1ee713a11012c33edb97ce1bfd0e36ea6749546d088d5250e7",
+    "renderSha": "b06ff3b8ee0e190e9adabf9ee787d6671f1872ec9686f6ee2bf566dd5883ec8e",
+    "svgSha": "913bf0e04b84b88d91d7beb9c7c85c567fe42a6a9eb5655e04548c697584ff4a",
+    "layout": "dagre",
+    "tangle": {
+      "crossings": 5,
+      "edges": 25,
+      "alternatives": {
+        "dagre": 5,
+        "elk": 8
+      }
+    }
+  },
+  {
+    "project": "atlas",
+    "name": "data-pipeline",
+    "title": "Data pipeline",
+    "caption": "How `pnpm sync` snapshots workspace metadata into the self-contained render model.",
+    "links": [],
+    "sourceSha": "9a1523f37ea1d0c66fa0ebc1e008222a50932276485fcae82396205498ff05bc",
+    "renderSha": "9a1523f37ea1d0c66fa0ebc1e008222a50932276485fcae82396205498ff05bc",
+    "svgSha": "cdd479ae12a481a8dd689e43f5da9e200550dbb2daee69f8cda40770f7c5b67b",
+    "layout": "dagre",
+    "tangle": {
+      "crossings": 0,
+      "edges": 7
+    }
+  },
+  {
+    "project": "atlas",
+    "name": "diagram-hot-reload",
+    "title": "Diagram hot reload",
+    "caption": "Save a .d2 file (or in the studio) → d2 renders → the image swaps in place over HMR.",
+    "links": [],
+    "sourceSha": "4529e7c91c769e91822cec1559afdaccd6110e64a4f54b056293f2d5179227a8",
+    "renderSha": "4529e7c91c769e91822cec1559afdaccd6110e64a4f54b056293f2d5179227a8",
+    "svgSha": "14981bd9233113422926eac132757552bb9b3d10614e7382d043eab05cd7eebd",
+    "layout": "dagre",
+    "tangle": {
+      "crossings": 0,
+      "edges": 9
+    }
+  },
+  {
+    "project": "atlas",
+    "name": "studio",
+    "title": "Diagram studio",
+    "caption": "The `/studio` full web editor — live preview writes nothing; Save writes the editor's own checkout; Commit commits only diagrams of owners they can write (push mode: one worktree + PR per editor).",
+    "links": [
+      "atlas"
+    ],
+    "sourceSha": "31da0434012da49f0d9b6710ef78224bd360c820abed682b906906ef8ca03107",
+    "renderSha": "dea56c18397263c51407e27ac25343983b14bc6f874a754f8d10dcfcc780be0c",
+    "svgSha": "8baf5d1c70fed9b9a2fd9dd334c99a7d92dcf2b805462c4ee04cdf35753433cf",
+    "layout": "dagre",
+    "tangle": {
+      "crossings": 1,
+      "edges": 15
+    }
+  },
+  {
+    "project": "moot",
+    "name": "architecture",
+    "title": "moot architecture",
+    "caption": "The moot crate workspace, the five-persona council around Smith the arbiter, and the Bus trait seam that lets in-process SQLite, vsock microVMs and a planned Firecracker bus carry the same transcript.",
+    "links": [
+      "moot"
+    ],
+    "sourceSha": "fe64407c4566d06d29810807e08b3a3dae9cf318cefa3d2d743577f193062ece",
+    "renderSha": "959877e4313c2ed8366d04d96707c603fbd45f3877185b9ad5838b984ce62137",
+    "svgSha": "33f034013dd6c5b3b990e15a9159145fe7be0c4a9f8d1da163d2b665f547840c",
+    "layout": "dagre",
+    "tangle": {
+      "crossings": 3,
+      "edges": 23,
+      "alternatives": {
+        "dagre": 3,
+        "elk": 4
+      }
+    }
+  }
+]

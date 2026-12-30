@@ -1,0 +1,69 @@
+# title: moot architecture
+# caption: The moot crate workspace, the five-persona council around Smith the arbiter, and the Bus trait seam that lets in-process SQLite, vsock microVMs and a planned Firecracker bus carry the same transcript.
+
+direction: down
+
+cli: "moot CLI\n(moot-cli: demo, new, run, show, gate, corpus)" {shape: person}
+
+ws: "moot Cargo workspace" {
+  link: repo:moot
+  conductor: "moot-conductor\narbiter loop (collaboration)\nsilo fan-out"
+  router: "moot-router\nM2 gating router\ntopic -> persona activation"
+  agent: "moot-agent\ntake_turn (lib + binary)"
+  llm: "moot-llm\nHttpClient | MockClient"
+  embed: "moot-embed\nHashEmbedder | OllamaEmbedder"
+  corpus: "moot-corpus\nchunk + embedding store\ncosine top-k"
+  core: "moot-core\nshared types, no I/O"
+  rss: "moot-rss\nfeed poller -> system turns"
+  curator: "moot-curator\nheuristics + LLM annotations"
+  apid: "moot-apid\nread-only HTTP + SSE API"
+  loom: "moot-loom\ndesktop DAG editor (read-only M1)"
+}
+
+council: "Council (personas/*.toml)" {
+  direction: right
+  smith: "Smith\narbiter / integrator"
+  pathfinder: "Pathfinder\nR&D horizon scout"
+  loremaster: "Loremaster\nfleet coherence"
+  warden: "Warden\nhardening"
+  quartermaster: "Quartermaster\nsupply chain + ops"
+  sage: "Sage\nM3 guest expert\n(--with-guest)" {style.stroke-dash: 3}
+}
+
+seam: "Bus trait (moot-bus)\nthe substrate seam" {shape: hexagon}
+
+buses: "Bus implementations" {
+  sqlite: "SqliteBus\nin-process (v0.1)"
+  vsock: "VsockBus + moot-busd\nQEMU microVM per persona\n(Phase 2.b to 2.d)"
+  fc: "FirecrackerBus\n(planned)" {style.stroke-dash: 3}
+}
+
+db: "moot.db\ntranscript + findings + decisions ledger" {shape: cylinder}
+curdb: "curator.db\nannotations" {shape: cylinder}
+endpoint: "OpenAI-compatible endpoint\n(Ollama on snowman / gateway)" {shape: cloud}
+feeds: "RSS / Atom feeds" {shape: cloud}
+frontend: "Flutter monitor UI\n(frontend/)"
+
+cli -> ws.conductor: run session
+cli -> ws.router: gate topic
+ws.router -> council: seat relevant personas
+ws.conductor -> ws.agent: take_turn per persona
+council -> ws.agent: persona spec
+ws.agent -> ws.llm: chat
+ws.llm -> endpoint: "[model].base_url"
+ws.agent -> ws.corpus: retrieve context (guests)
+ws.corpus -> ws.embed: embed query
+ws.agent -> seam: post / read / record
+ws.conductor -> seam: read transcript
+ws.rss -> feeds: poll
+ws.rss -> seam: post new items
+seam -> buses.sqlite
+seam -> buses.vsock
+seam -> buses.fc: (planned) {style.stroke-dash: 3}
+buses.sqlite -> db
+buses.vsock -> db: host serve_bus loop
+ws.curator -> seam: tail turns
+ws.curator -> curdb
+ws.apid -> db: read
+frontend -> ws.apid: HTTP + SSE
+ws.loom -> db: read

@@ -1,0 +1,44 @@
+# title: Diagram studio
+# caption: The `/studio` full web editor — live preview writes nothing; Save writes the editor's own checkout; Commit commits only diagrams of owners they can write (push mode: one worktree + PR per editor).
+
+direction: right
+
+author: Author {shape: person}
+
+browser: "Browser — /studio ((app) layout)" {
+  tree: "file tree\n+ git status"
+  tabs: "tabs\n(per-tab undo)"
+  cm: "CodeMirror 6\nD2 mode · autocomplete · lint"
+  preview: "preview\npan · zoom · click-to-source"
+  srcmap: "srcmap.ts\nSVG id ⇄ source line" {shape: hexagon}
+  tabs -> cm
+  cm -> preview: "debounced render"
+  preview -> srcmap: "clicked id"
+  srcmap -> cm: "jump to line"
+}
+
+server: "atlas server (Forgejo write on the owner + editing on)" {
+  render: "POST /api/studio/render\n(no writes, ≤2 concurrent)"
+  source: "GET/PUT/DELETE …/source\n(baseSha → 409 on conflict)"
+  rename: "POST /api/studio/rename"
+  gitapi: "GET tree · git/diff\nPOST git/commit"
+  guard: "same-origin + assertCanEdit(owner)" {shape: diamond}
+}
+
+d2: "d2 CLI" {shape: rectangle}
+checkout: "editor's git worktree\nbranch studio-<login>\ndiagrams/ + data/diagrams*" {shape: stored_data}
+# @src forge:ledger/LOCKING.md
+lock: "workspace lock\n(lease on atlas)"
+
+author -> browser.cm: type
+browser.preview -> server.render
+browser.cm -> server.source: "⌘S / autosave"
+browser.tree -> server.gitapi
+server.render -> d2
+server.source -> d2: "render on save"
+server.source -> checkout: write
+server.rename -> checkout
+server.gitapi -> lock: "lease for commit"
+server.gitapi -> checkout: "commit -- writable owners' files\n(refused on main/master)"
+forgejo: "Forgejo\nstudio-<login> → PR into main" {link: repo:atlas}
+server.gitapi -> forgejo: "push mode: push + PR"

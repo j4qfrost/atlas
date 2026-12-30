@@ -1,0 +1,36 @@
+# title: Data pipeline
+# caption: How `pnpm sync` snapshots workspace metadata into the self-contained render model.
+
+direction: down
+
+workspace: "~/Projects (ATLAS_WORKSPACE_ROOT)" {
+  tags: project-tags.json {shape: page}
+  yml: projects-tags.yml {shape: page}
+  index: .project-index/ {
+    neighbors: neighbors.json {shape: page}
+    groups: groups.json {shape: page}
+    emb: embeddings.json {shape: page}
+  }
+}
+
+sync: "pnpm sync\nscripts/sync-metadata.mjs" {shape: hexagon}
+
+snapshot: "data/ (committed)" {
+  projects: projects.json {shape: stored_data}
+  embeddings: embeddings.json {shape: stored_data}
+}
+
+app: atlas (SvelteKit) {
+  internal: "internal view\n(tailnet)"
+  public: "public view\nATLAS_VIEW=public"
+}
+
+ollama: Ollama mxbai-embed-large {shape: cylinder}
+
+workspace.tags -> sync: semantic layer
+workspace.yml -> sync: filter layer
+workspace.index -> sync: neighbours · groups · vectors
+sync -> snapshot.projects: computeVisibility
+sync -> snapshot.embeddings
+snapshot -> app: read at request time
+app.internal <-> ollama: semantic search {style.stroke-dash: 3}
