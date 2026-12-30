@@ -6,10 +6,11 @@ import { sessionById } from '$lib/server/integrations/ledger';
 import { cardResponse } from '$lib/server/og';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, request }) => {
   const session = await sessionById(params.id);
   return cardResponse(
     session.ok ? publicProjectForRoot(session.data.project_root) : undefined,
-    'worked on'
+    'worked on',
+    request
   );
 };

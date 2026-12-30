@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 import satori from 'satori';
 import { redirect } from '@sveltejs/kit';
+import { revalidated } from './revalidated';
 import type { ProjectRecord } from '$lib/types';
 
 const REGULAR_CANDIDATES = [
@@ -122,7 +123,8 @@ const CARDS = new Map<string, ArrayBuffer>();
  */
 export async function cardResponse(
   project: ProjectRecord | undefined,
-  eyebrow: string
+  eyebrow: string,
+  request: Request
 ): Promise<Response> {
   if (!project) redirect(302, '/og-default.png');
   const key = `${eyebrow}\0${project.name}`;
@@ -138,7 +140,5 @@ export async function cardResponse(
     CARDS.set(key, fresh);
     png = fresh;
   }
-  return new Response(png, {
-    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=300' }
-  });
+  return revalidated(request, png, { 'content-type': 'image/png' });
 }
