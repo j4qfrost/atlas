@@ -12,8 +12,8 @@ export const GET = async ({ params }) => {
       'content-security-policy':
         "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:",
       'x-content-type-options': 'nosniff',
-      // ?v=<svgSha> busts caches on change, so prod can cache hard; dev always revalidates.
-      'cache-control': dev ? 'no-store' : 'public, max-age=86400, immutable'
+      // Short, because a shared cache keeps serving this after a project goes private.
+      'cache-control': dev ? 'no-store' : 'public, max-age=300'
     }
   });
 };

@@ -51,8 +51,8 @@ For how to read the **neighbour scores, cohesion, and semantic-search ranking** 
 see [`docs/INTERPRETING-SCORES.md`](docs/INTERPRETING-SCORES.md).
 
 **Visibility** is computed by `computeVisibility` (`src/lib/merge.js`): a project is `public`
-only if it is `scope: originated`, tagged `public: true`, not deprecated/archived, and not on the
-confidential denylist — otherwise `internal` (safe default). Forks/mirrors are never public.
+only if its Forgejo repo is anonymously readable (probed by `pnpm sync`; a public GitHub mirror does
+not count), it is `scope: originated`, not deprecated/archived, and not on the confidential denylist — otherwise `internal` (safe default). Forks/mirrors are never public.
 
 ## Diagrams (D2)
 

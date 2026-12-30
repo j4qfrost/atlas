@@ -26,7 +26,8 @@ The viewer's level on that repo decides what they get:
 | Write | `write` | plus editing that owner's diagrams in `/studio` |
 | Admin | `admin` | write; on the namespace repo, also the owner surfaces |
 
-**Public projects** (visibility generated from the remotes, as before) are `read` for everyone,
+**Public projects** (their Forgejo repo is anonymously readable as of the last `pnpm sync`;
+GitHub visibility never counts) are `read` for everyone,
 signed in or not. A grant can raise that level but never lower it.
 
 ### Granting access, individually or by organization

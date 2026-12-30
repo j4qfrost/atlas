@@ -1,9 +1,8 @@
-// Source of truth for public vs private: the REMOTES. A project's source is "readable" when an
-// anonymous visitor can clone it from its GitHub repo or its Forgejo repo — the same check
-// projects-meta's .project-index/remote_visibility.py runs to regenerate the `public:` field in
-// projects-tags.yml (and from it the ABAC sensitivity). There is no hand-set flag to drift: on
-// 2026-11-26 seven projects were flagged public while every remote was private, and moot was
-// flagged private while its Forgejo repo was world-readable.
+// Source of truth for public vs private: FORGEJO. A project is public only when an anonymous
+// visitor can clone its Forgejo repo. Its GitHub repo never counts: a private Forgejo project with a
+// public GitHub mirror stays private here (that OR rule exposed verbena until 2026-12-30).
+// projects-meta's .project-index/remote_visibility.py applies the same rule to the `public:` field
+// in projects-tags.yml. There is no hand-set flag to drift.
 //
 // The probe is one anonymous HTTPS GET of the git smart-HTTP ref advertisement — exactly the
 // first request `git clone` makes — so it answers "can a stranger read this source?" directly:
@@ -13,7 +12,7 @@
 // No process spawn and no git binary, no REST API (so no 60 req/h anonymous rate limit), no
 // credentials: fetch sends none unless told to.
 //
-// Fail closed: a project with no remote is not readable. If a remote can't be ASKED, sync
+// Fail closed: a project with no Forgejo repo is not readable. If Forgejo can't be ASKED, sync
 // aborts rather than guess.
 
 const UA = 'atlas-sync (+public-visibility check)';
@@ -59,24 +58,18 @@ export async function probe(base, fetchImpl = fetch) {
 }
 
 /**
- * Resolve readability for `projects` (merged ProjectRecords with `repo.github`/`repo.forgejo`).
- * Returns { readable: { name: boolean }, unknown: [{ name, urls }] } — projects whose remotes
+ * Resolve readability for `projects` (merged ProjectRecords with `repo.forgejo`).
+ * Returns { readable: { name: boolean }, unknown: [{ name, urls }] } — projects whose Forgejo repo
  * couldn't be asked are left out of `readable` and listed in `unknown`.
  */
 export async function resolveReadable(projects, fetchImpl = fetch) {
   const readable = {};
   const unknown = [];
   for (const p of projects) {
-    const bases = [p.repo?.github, p.repo?.forgejo].filter(Boolean).map(repoBase).filter(Boolean);
-    const results = [];
-    for (const b of bases) {
-      const r = await probe(b, fetchImpl);
-      results.push(r);
-      if (r === 'public') break;
-    }
-    if (results.includes('public')) readable[p.name] = true;
-    else if (results.includes('unknown')) unknown.push({ name: p.name, urls: bases });
-    else readable[p.name] = false; // every remote private/missing, or no remote at all
+    const base = repoBase(p.repo?.forgejo);
+    const r = base ? await probe(base, fetchImpl) : 'private';
+    if (r === 'unknown') unknown.push({ name: p.name, urls: [base] });
+    else readable[p.name] = r === 'public';
   }
   return { readable, unknown };
 }
