@@ -43,6 +43,12 @@ who can reach it._
 | `/workspace/*`, `/resumes`, private reports | **no** | — | owner only |
 | `portfolio` / `ideas` diagrams | **no** | — | namespace repo grant; every current map names internal projects |
 
+## Caching
+
+Diagrams (`.svg`, `.d2`) and social cards are sent `private, no-cache` with an ETag
+(`src/lib/server/revalidated.ts`): Cloudflare never stores them and browsers re-check each time, so
+hiding a project takes effect at once, with nothing to purge.
+
 ## Headers (every response)
 
 Page CSP from `svelte.config.js` (`kit.csp`, nonce mode): `default-src 'self'`, scripts only
