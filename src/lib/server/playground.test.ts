@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { GET as wasmRoute } from '../../routes/(site)/playground/d2.wasm/+server';
 import { WORKER_GLUE, frameDocument, pickEncoding, playgroundAssets } from './playground';
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
@@ -47,6 +48,21 @@ describe('playgroundAssets', () => {
     expect(a?.br).not.toBeNull();
     expect(a?.gz).not.toBeNull();
     expect(a?.wasmExec).toBe(exec);
+  });
+
+  it('is cacheable only at the URL of its own version', async () => {
+    publish();
+    const cached = async (query: string) => {
+      const url = new URL(`https://atlas.test/playground/d2.wasm${query}`);
+      const res = await wasmRoute({ request: new Request(url), url } as Parameters<
+        typeof wasmRoute
+      >[0]);
+      await res.body?.cancel();
+      return res.headers.get('cache-control');
+    };
+    expect(await cached(`?v=${sha(wasm).slice(0, 12)}`)).toMatch(/immutable/);
+    expect(await cached('?v=next')).toBe('no-store');
+    expect(await cached('')).toBe('no-store');
   });
 
   it('is absent when nothing is published', async () => {

@@ -49,6 +49,9 @@ Diagrams (`.svg`, `.d2`) and social cards are sent `private, no-cache` with an E
 (`src/lib/server/revalidated.ts`): Cloudflare never stores them and browsers re-check each time, so
 hiding a project takes effect at once, with nothing to purge.
 
+The playground wasm is the opposite: public, large and content-addressed, so it is `immutable` at its
+own `?v=<hash>` and `no-store` at any other. Cloudflare needs a Cache Rule to store `.wasm`.
+
 ## Headers (every response)
 
 Page CSP from `svelte.config.js` (`kit.csp`, nonce mode): `default-src 'self'`, scripts only
