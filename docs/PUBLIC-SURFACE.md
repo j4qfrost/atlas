@@ -25,6 +25,7 @@ who can reach it._
 |---|---|---|---|
 | `/`, `/project/:name`, `/groups` | yes | none (snapshot) | scrubbed records |
 | `/map` *(new)* | yes | none (snapshot + embeddings file) | built from `loadProjects()`; vectors compared only among visible names |
+| `/api`, `/openapi.json` | yes | none (static text) | studio endpoints listed only for editors |
 | `/diagrams`, `/diagrams/:p/:n` | public owners | none | `findDiagram` view gate |
 | `/diagrams/:p/:n.svg` | public owners | none | own CSP `default-src 'none'`, CORP cross-origin (embeddable) |
 | `/diagrams/:p/:n.d2` *(new)* | public owners | none | comments stripped, leak gate re-run, 404 on any hit; `text/plain` + `sandbox` CSP |

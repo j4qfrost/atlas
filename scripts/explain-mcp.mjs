@@ -17,51 +17,7 @@ import { describeNode, parseD2 } from './d2nodes.mjs';
 import { ROOT, parseMeta, sourcePath } from './diagrams.mjs';
 import { gatherContext } from './explain-context.mjs';
 import { explainNode } from './explain-core.mjs';
-
-const TOOLS = [
-  {
-    name: 'diagram_nodes',
-    description:
-      'List the nodes of an atlas D2 diagram with their enrichment (tooltip, @src/@doc anchors, notes) and which retrieval layer finds explanatory context for each. Nodes with coverage "mention" or "none" are the ones that need a `# @src` anchor.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        project: { type: 'string', description: 'diagram owner (project slug, portfolio, ideas)' },
-        diagram: { type: 'string', default: 'architecture' }
-      },
-      required: ['project']
-    }
-  },
-  {
-    name: 'diagram_node_context',
-    description:
-      'The source comments/docs the explainer retrieves for one diagram node (by d2 id, e.g. ws.conductor).',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        project: { type: 'string' },
-        diagram: { type: 'string', default: 'architecture' },
-        node: { type: 'string' }
-      },
-      required: ['project', 'node']
-    }
-  },
-  {
-    name: 'diagram_node_explain',
-    description:
-      'Generate an explanation of one diagram node with the local small model, grounded in the retrieved context.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        project: { type: 'string' },
-        diagram: { type: 'string', default: 'architecture' },
-        node: { type: 'string' },
-        hint: { type: 'string' }
-      },
-      required: ['project', 'node']
-    }
-  }
-];
+import { TOOLS } from './explain-tools.mjs';
 
 function load(project, diagram = 'architecture') {
   const src = readFileSync(sourcePath(project, diagram), 'utf8');
