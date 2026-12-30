@@ -134,6 +134,10 @@ server; `/openapi.json` is the same spec as OpenAPI 3.1. Studio endpoints are li
 editors. The spec lives in `src/lib/apiSpec.ts`, and its test fails when a route is added or
 removed without updating it. MCP tool definitions live in `scripts/explain-tools.mjs`.
 
+The page also has an MCP server catalog. Public entries live in `src/lib/server/mcpCatalog.ts`; a
+portfolio's own go in `mcpServers` in `data/instance.json`, limited to a project's readers with
+`project`.
+
 ## Integrations (the "all services" seam)
 
 Every adapter under `src/lib/server/integrations/` is server-only, reads its config from the

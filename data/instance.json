@@ -19,5 +19,22 @@
         }
       ]
     }
-  }
+  },
+  "mcpServers": [
+    {
+      "id": "example-app",
+      "title": "Example app",
+      "publisher": "example-app",
+      "category": "Atlas",
+      "project": "example-app",
+      "description": "A made-up private server, shown only to people who can read example-app.",
+      "docs": "https://git.legionofweird.dev/j4qfrost/example-app",
+      "connection": {
+        "type": "stdio",
+        "command": "/path/to/example-app",
+        "args": []
+      },
+      "access": "none"
+    }
+  ]
 }
