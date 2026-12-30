@@ -15,6 +15,7 @@ vite.config.js.timestamp-*
 # Generated reports (security/infra detail — never commit; keep the dir + README)
 /reports/*.md
 !/reports/README.md
+/reports/published/
 
 # Diagram explanation cache + usage signals (box: /srv/studio/explain)
 /.explain-cache
