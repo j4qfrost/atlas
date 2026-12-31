@@ -31,6 +31,7 @@ import { readJson, sha256, writeAtomic } from './fsx.js';
 import { GENERIC_NAMES, namesRe } from '$lib/merge.js';
 
 const DIR = process.env.ATLAS_EXPLAIN_DIR ?? join(ROOT, '.explain-cache');
+// Empty string = no explainer: saved explanations are still served, nothing is queued or rebuilt.
 const API = process.env.ATLAS_EXPLAIN_API ?? 'http://127.0.0.1:8087';
 const TOKEN = process.env.ATLAS_EXPLAIN_TOKEN ?? '';
 const SALT = process.env.ATLAS_AUTH_SECRET ?? randomBytes(16).toString('hex');
@@ -308,7 +309,7 @@ export async function explain(
   const label = d.label.split('\n')[0];
   const store = await readStore<DiagramStore>(storeFile(owner, name), { nodes: {} });
   const e = store.nodes[d.id];
-  void drainQueue();
+  if (API) void drainQueue();
 
   if (e) {
     const drift = e.descriptorHash !== descriptorHash(d); // the diagram changed around this node
@@ -317,9 +318,12 @@ export async function explain(
       rebuildDay: '',
       rebuildsToday: 0
     });
-    const decision = drift
+    const wanted = drift
       ? ({ action: 'rebuild', reason: 'diagram changed', priority: 'high' } as const)
       : decide(e, Date.now(), meta.rebuildsToday);
+    // without an explainer only a revert (purely local) can still be carried out
+    const decision =
+      API || wanted.action === 'revert' ? wanted : ({ action: 'keep', reason: 'off' } as const);
     const stale = decision.action === 'rebuild';
     if (decision.action === 'rebuild') {
       void generate(owner, name, d, {
@@ -339,6 +343,8 @@ export async function explain(
     if (shown) return { status: 'ready', explanation: shown, stale, label };
     return { status: 'unavailable', label, reason: 'not available in the public view' };
   }
+
+  if (!API) return { status: 'unavailable', label, reason: 'No explanation saved for this node.' };
 
   // Cache miss. Generating costs snowman GPU time: only signed-in viewers trigger it inline;
   // the public view queues it and sees "pending".
