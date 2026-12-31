@@ -5,6 +5,7 @@
 
 import { type IntegrationResult, fail, fetchJson } from './types.js';
 
+// Empty string = no ledger: session cards answer 404.
 const LEDGER_API = process.env.FORGE_LEDGER_API ?? 'http://127.0.0.1:8086';
 
 /** One session row from the ledger API. Mirrors the `sessions` table columns we consume. */
@@ -31,5 +32,6 @@ const ID_RE = /^[A-Za-z0-9_-]+$/;
 /** A single session by id; fails when unreachable / not found / bad id. */
 export async function sessionById(id: string): Promise<IntegrationResult<LedgerSession>> {
   if (!ID_RE.test(id)) return fail('invalid id');
+  if (!LEDGER_API) return fail('not configured', true);
   return fetchJson<LedgerSession>(`${LEDGER_API}/api/sessions/${id}`);
 }
