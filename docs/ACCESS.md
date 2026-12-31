@@ -102,6 +102,28 @@ editor now gets their **own git worktree**:
 - The branch is `studio-<login>`, not `studio/<login>`: the legacy `studio` branch already exists,
   and git can't hold both `studio` and `studio/…`.
 
+## MCP servers
+
+An MCP server hands a project to an agent, so one tied to a project needs more than read access. The
+viewer comes from Forgejo, the project's rules from the ABAC policy (`data/abac.json`, refreshed by
+`pnpm sync`), and `src/lib/server/abac.ts` decides, in this order:
+
+| Check | Otherwise |
+|---|---|
+| the viewer can read the repo on Forgejo | not offered |
+| the project has attributes, and `agent_access` is not `none` | not offered |
+| `secrets` is `none` | not offered |
+| `criticality` is not `high`, or the viewer has elevated clearance | not offered |
+| for write tools: `agent_access: read-write`, a `mutation` policy and elevated clearance | read-only setup, or not offered if there is none |
+
+**Elevated clearance** is admin on that repo with an account that isn't **restricted**. To change it in
+Forgejo: a repo's Settings → Collaborators, or Site Administration → User Accounts → Restricted. atlas
+re-reads both within `ATLAS_ACCESS_TTL`. The owner sees what was withheld and why on `/api`.
+
+This controls what atlas offers. A running server is limited by its own mode and by the token it is
+given, so give agents a token of their own. The policy's egress and audit rules need the sandbox that
+runs the agent, so atlas doesn't evaluate them.
+
 ## Deploying this change (ops checklist)
 
 1. **Check that Forgejo honours granular OAuth scopes.** atlas asks for

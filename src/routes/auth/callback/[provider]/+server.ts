@@ -11,12 +11,7 @@ import {
   type User
 } from '$lib/server/oauth';
 import { seal, unseal } from '$lib/server/session';
-import {
-  cachedRepoLevels,
-  dropCachedAccess,
-  fetchRepoLevels,
-  TokenRejected
-} from '$lib/server/access';
+import { cachedGrants, dropCachedAccess, fetchGrants, TokenRejected } from '$lib/server/access';
 import { userKey, writeTokens } from '$lib/server/viewer';
 import { error, redirect } from '@sveltejs/kit';
 import { timingSafeEqual } from 'node:crypto';
@@ -63,7 +58,7 @@ export const GET = async ({ params, url, cookies }) => {
     // Forgejo can reuse an old grant even after Atlas requests additional scopes.
     // Detect rejection before issuing a session that the next request would discard.
     try {
-      await cachedRepoLevels(key, () => fetchRepoLevels(tokens.access));
+      await cachedGrants(key, () => fetchGrants(tokens.access));
     } catch (e) {
       if (!(e instanceof TokenRejected)) throw e;
       const to = encodeURIComponent(safeReturnTo(st.returnTo));

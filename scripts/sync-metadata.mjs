@@ -99,6 +99,21 @@ async function main() {
   writeAtomicSync(join(dataDir, 'projects.json'), `${JSON.stringify(projects, null, 2)}\n`);
   writeAtomicSync(join(dataDir, 'embeddings.json'), `${JSON.stringify(embeddings)}\n`);
 
+  // the agent-access policy, reduced to what src/lib/server/abac.ts evaluates
+  const policy = readYaml('abac-attributes.yml').projects ?? {};
+  const abac = Object.fromEntries(
+    Object.entries(policy).map(([name, a]) => [
+      name,
+      {
+        secrets: a.secrets,
+        agent_access: a.agent_access,
+        mutation: a.mutation,
+        criticality: a.criticality
+      }
+    ])
+  );
+  writeAtomicSync(join(dataDir, 'abac.json'), `${JSON.stringify(abac, null, 2)}\n`);
+
   const pub = projects.filter((p) => p.visibility === 'public').length;
   console.log(
     `synced ${projects.length} projects (${pub} public, ${projects.length - pub} internal) ` +

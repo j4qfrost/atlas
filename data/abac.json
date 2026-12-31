@@ -1,0 +1,32 @@
+{
+  "atlas": {
+    "secrets": "none",
+    "agent_access": "read",
+    "mutation": "none",
+    "criticality": "medium"
+  },
+  "example-app": {
+    "secrets": "none",
+    "agent_access": "read",
+    "mutation": "none",
+    "criticality": "low"
+  },
+  "example-cli": {
+    "secrets": "none",
+    "agent_access": "none",
+    "mutation": "none",
+    "criticality": "low"
+  },
+  "example-lib": {
+    "secrets": "none",
+    "agent_access": "read",
+    "mutation": "none",
+    "criticality": "low"
+  },
+  "moot": {
+    "secrets": "none",
+    "agent_access": "read",
+    "mutation": "none",
+    "criticality": "low"
+  }
+}

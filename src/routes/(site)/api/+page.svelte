@@ -41,7 +41,7 @@
   });
 
   const specUrl = $derived(`${$page.url.origin}/openapi.json`);
-  const atlas = $derived(data.catalog.find((s) => s.id === 'atlas-explain'));
+  const atlas = $derived(data.catalog.servers.find((s) => s.id === 'atlas-explain'));
   const register = $derived(atlas ? snippet(atlas, 'claude') : '');
 </script>
 
@@ -122,7 +122,14 @@
   <code>/path/to</code> or <code>YOUR_</code> value first. Third-party servers are run by their
   publishers, not atlas: listing one here is not a security review.
 </p>
-<McpCatalog servers={data.catalog} />
+<McpCatalog servers={data.catalog.servers} />
+{#if data.catalog.withheld.length}
+  <p class="muted">
+    Withheld by policy (only you see this): {data.catalog.withheld
+      .map((w) => `${w.title}: ${w.reason}`)
+      .join('; ')}.
+  </p>
+{/if}
 <p class="muted">
   Looking for something else? Browse the
   <a href="https://registry.modelcontextprotocol.io/" target="_blank" rel="noopener noreferrer">official MCP Registry ↗</a>.

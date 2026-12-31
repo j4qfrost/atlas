@@ -1,12 +1,20 @@
 // The curated MCP server catalog on /api. Install details come from each project's own docs
 // (checked 2026-12-30). A portfolio adds its own servers in data/instance.json (`mcpServers`). An
-// entry with `project` reaches only viewers who can read that project, so keep this server-only.
+// entry with `project` is offered only when abac.ts permits it for the viewer, so keep this server-only.
+// Entries without one are third-party servers anyone can install; no portfolio policy applies.
 
-import type { McpServer } from '$lib/mcpClients';
-import { findProject } from './data';
+import type { McpConnection, McpServer } from '$lib/mcpClients';
+import { decide, resourceFor } from './abac';
+import { currentAccess, projectLevel } from './data';
 import { instance } from './instance';
 
-export type CatalogEntry = McpServer & { project?: string };
+export type CatalogEntry = Omit<McpServer, 'readOnly'> & {
+  project?: string;
+  /** some of its tools change things */
+  writes?: boolean;
+  /** how to start it without those tools */
+  readOnlyConnection?: McpConnection;
+};
 
 const REFERENCE = 'https://github.com/modelcontextprotocol/servers/tree/main/src';
 const npx = (...args: string[]) => ({ type: 'stdio' as const, command: 'npx', args });
@@ -195,6 +203,32 @@ export const CATALOG: CatalogEntry[] = [
 
 const ENTRIES: CatalogEntry[] = [...instance.mcpServers, ...CATALOG];
 
+export interface Catalog {
+  servers: McpServer[];
+  /** what policy kept back and why; for the owner only */
+  withheld: { title: string; reason: string }[];
+}
+
 /** The catalog for the current viewer. */
-export const mcpCatalog = (): McpServer[] =>
-  ENTRIES.filter((s) => !s.project || findProject(s.project)).map(({ project, ...s }) => s);
+export function mcpCatalog(): Catalog {
+  const access = currentAccess();
+  const out: Catalog = { servers: [], withheld: [] };
+  for (const { project, writes = false, readOnlyConnection, ...server } of ENTRIES) {
+    if (!project) {
+      out.servers.push(server);
+      continue;
+    }
+    const d = decide(
+      { level: projectLevel(project), restricted: access.restricted },
+      resourceFor(project),
+      { writes, readOnlySetup: readOnlyConnection !== undefined }
+    );
+    if (!d.permit) {
+      if (access.owner) out.withheld.push({ title: server.title, reason: d.reason });
+    } else if (d.mode === 'read-only' && readOnlyConnection) {
+      const { caution, ...rest } = server; // the caution is about the write tools
+      out.servers.push({ ...rest, connection: readOnlyConnection, readOnly: true });
+    } else out.servers.push(server);
+  }
+  return out;
+}

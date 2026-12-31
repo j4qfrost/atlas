@@ -54,6 +54,7 @@
       <div>
         <span class="tag">{s.connection.type === 'http' ? 'Hosted' : 'Runs locally'}</span>
         <span class="tag" class:accent={s.access !== 'none'}>{ACCESS[s.access]}</span>
+        {#if s.readOnly}<span class="tag" title="This project's agent policy allows reading only">Read-only setup</span>{/if}
       </div>
       {#if s.requires}<p class="note">Needs: {s.requires}</p>{/if}
       {#if s.caution}<p class="note caution">⚠ {s.caution}</p>{/if}

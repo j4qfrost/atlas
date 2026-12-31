@@ -5,11 +5,13 @@ import {
   Access,
   TokenRejected,
   atLeast,
-  cachedRepoLevels,
+  cachedGrants,
   dropCachedAccess,
   fetchRepoLevels,
+  fetchRestricted,
   levelOf,
   repoSlug,
+  type Grants,
   type Level
 } from './access';
 import { currentAccess, findProject, loadProjects, projectLevel, requireOwner } from './data';
@@ -135,33 +137,45 @@ describe('fetchRepoLevels', () => {
   });
 });
 
-describe('cachedRepoLevels', () => {
-  const m = (l: Level) => new Map<string, Level>([['o/r', l]]);
+describe('fetchRestricted', () => {
+  it('trusts only an explicit false', async () => {
+    const ask = (body: unknown, status = 200) =>
+      fetchRestricted('t', (async () => Response.json(body, { status })) as typeof fetch);
+    expect(await ask({ restricted: false })).toBe(false);
+    expect(await ask({ restricted: true })).toBe(true);
+    expect(await ask({})).toBe(true);
+    await expect(ask({}, 401)).rejects.toBeInstanceOf(TokenRejected);
+  });
+});
+
+describe('cachedGrants', () => {
+  const m = (l: Level): Grants => ({ levels: new Map([['o/r', l]]), restricted: false });
+  const none: Grants = { levels: new Map(), restricted: false };
 
   it('caches for the TTL and dedupes concurrent misses', async () => {
     const load = vi.fn().mockResolvedValue(m('read'));
-    const [a, b] = await Promise.all([cachedRepoLevels('u', load), cachedRepoLevels('u', load)]);
+    const [a, b] = await Promise.all([cachedGrants('u', load), cachedGrants('u', load)]);
     expect(a).toBe(b);
-    await cachedRepoLevels('u', load);
+    await cachedGrants('u', load);
     expect(load).toHaveBeenCalledTimes(1);
     // past the TTL Forgejo is asked again — a revoked grant disappears
-    load.mockResolvedValue(new Map());
-    const later = await cachedRepoLevels('u', load, Date.now() + 61_000);
-    expect(later.size).toBe(0);
+    load.mockResolvedValue(none);
+    const later = await cachedGrants('u', load, Date.now() + 61_000);
+    expect(later.levels.size).toBe(0);
   });
 
   it('serves the last good grants through a short outage, never through a rejection', async () => {
-    await cachedRepoLevels('u', async () => m('write'));
-    const down = await cachedRepoLevels(
+    await cachedGrants('u', async () => m('write'));
+    const down = await cachedGrants(
       'u',
       async () => {
         throw new Error('ECONNREFUSED');
       },
       Date.now() + 61_000
     );
-    expect(down.get('o/r')).toBe('write');
+    expect(down.levels.get('o/r')).toBe('write');
     await expect(
-      cachedRepoLevels(
+      cachedGrants(
         'u',
         async () => {
           throw new TokenRejected('401');
@@ -170,19 +184,20 @@ describe('cachedRepoLevels', () => {
       )
     ).rejects.toBeInstanceOf(TokenRejected);
     // and the rejection cleared the cache
-    const after = await cachedRepoLevels('u', async () => {
+    const after = await cachedGrants('u', async () => {
       throw new Error('down');
     });
-    expect(after.size).toBe(0);
+    expect(after.levels.size).toBe(0);
+    expect(after.restricted).toBe(true);
   });
 
   it('backs off after a failure instead of re-asking Forgejo on every request', async () => {
     const t0 = Date.now();
     const load = vi.fn().mockRejectedValue(new Error('down'));
-    await cachedRepoLevels('v', load, t0);
-    await cachedRepoLevels('v', load, t0 + 5_000);
+    await cachedGrants('v', load, t0);
+    await cachedGrants('v', load, t0 + 5_000);
     expect(load).toHaveBeenCalledTimes(1);
-    await cachedRepoLevels('v', load, t0 + 16_000);
+    await cachedGrants('v', load, t0 + 16_000);
     expect(load).toHaveBeenCalledTimes(2);
   });
 });
