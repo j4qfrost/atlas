@@ -18,13 +18,32 @@ describe('mcp catalog', () => {
     }
   });
 
-  it('never sends private projects’ servers to an anonymous viewer', () => {
-    const seen = requestContext.run({ view: 'public', access: Access.anonymous() }, mcpCatalog);
-    expect(seen.map((s) => s.id)).toContain('atlas-explain');
-    const hidden = instance.mcpServers.map((s) => s.id);
-    expect(hidden.length).toBeGreaterThan(0);
-    for (const id of hidden) expect(seen.map((s) => s.id)).not.toContain(id);
-    expect(JSON.stringify(seen)).not.toContain('"project"');
+  const as = (access: Access, userKey?: string) =>
+    requestContext.run({ view: 'public', access, userKey }, mcpCatalog);
+  const own = instance.mcpServers.map((s) => s.id);
+  const INTERNAL = /"(project|writes|readOnlyConnection)"/;
+
+  it('never sends private projects’ servers, or that they exist, to an anonymous viewer', () => {
+    const seen = as(Access.anonymous());
+    const ids = seen.servers.map((s) => s.id);
+    expect(ids).toContain('atlas-explain');
+    expect(own.length).toBeGreaterThan(0);
+    for (const id of own) expect(ids).not.toContain(id);
+    expect(seen.withheld).toEqual([]);
+    expect(JSON.stringify(seen)).not.toMatch(INTERNAL);
+  });
+
+  it('gives a project’s reader the setup its policy allows', () => {
+    for (const entry of instance.mcpServers) {
+      const repos = new Map([[`j4qfrost/${entry.project}`, 'read' as const]]);
+      const seen = as(new Access('none', repos, true), 'forgejo:1');
+      const got = seen.servers.find((s) => s.id === entry.id);
+      // a plain reader never gets write tools
+      expect(got?.readOnly ?? false).toBe(entry.writes ?? false);
+      expect(got?.connection).toEqual(entry.writes ? entry.readOnlyConnection : entry.connection);
+      expect(seen.withheld).toEqual([]);
+      expect(JSON.stringify(seen)).not.toMatch(INTERNAL);
+    }
   });
 
   it('writes a valid snippet for every client', () => {

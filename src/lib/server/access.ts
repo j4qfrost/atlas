@@ -80,7 +80,9 @@ export class Access {
   constructor(
     readonly site: 'admin' | 'none',
     readonly repos: ReadonlyMap<string, Level> = new Map(),
-    readonly signedIn = false
+    readonly signedIn = false,
+    /** Forgejo marks the account restricted (it sees only what it was explicitly given) */
+    readonly restricted = false
   ) {}
 
   static anonymous(): Access {
@@ -139,6 +141,13 @@ export interface ForgejoRepo {
   permissions?: RepoPermissions;
 }
 
+/** What Forgejo says about one account. */
+export interface Grants {
+  levels: Map<string, Level>;
+  restricted: boolean;
+}
+const noGrants = (): Grants => ({ levels: new Map(), restricted: true });
+
 /** Thrown when Forgejo rejects the token (expired / revoked) — the caller may refresh. */
 export class TokenRejected extends Error {}
 
@@ -177,13 +186,32 @@ export async function fetchRepoLevels(
   return out;
 }
 
+/** The account's `restricted` setting; anything but an explicit false counts as restricted. */
+export async function fetchRestricted(
+  token: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<boolean> {
+  const r = await fetchImpl(`${forgejoApi()}/user`, {
+    headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+    signal: AbortSignal.timeout(10_000)
+  });
+  if (r.status === 401 || r.status === 403) throw new TokenRejected(`forgejo: ${r.status}`);
+  if (!r.ok) throw new Error(`forgejo /user: ${r.status}`);
+  return ((await r.json()) as { restricted?: boolean }).restricted !== false;
+}
+
+export async function fetchGrants(token: string): Promise<Grants> {
+  const [levels, restricted] = await Promise.all([fetchRepoLevels(token), fetchRestricted(token)]);
+  return { levels, restricted };
+}
+
 interface Cached {
   at: number;
-  levels: Map<string, Level>;
+  grants: Grants;
 }
 
 const cache = new Map<string, Cached>();
-const pending = new Map<string, Promise<Map<string, Level>>>();
+const pending = new Map<string, Promise<Grants>>();
 /** after a failed lookup, don't ask Forgejo again for this long (every page view would wait) */
 const RETRY = 15_000;
 const retryAt = new Map<string, number>();
@@ -198,23 +226,23 @@ const STALE_OK = 15 * 60 * 1000;
  * Forgejo round-trip. A network failure serves the last good grants for up to 15 minutes, then
  * none; a rejected token always propagates (TokenRejected) so the caller can refresh or sign out.
  */
-export async function cachedRepoLevels(
+export async function cachedGrants(
   key: string,
-  load: () => Promise<Map<string, Level>>,
+  load: () => Promise<Grants>,
   now = Date.now()
-): Promise<Map<string, Level>> {
+): Promise<Grants> {
   const hit = cache.get(key);
-  if (hit && now - hit.at < accessTtl()) return hit.levels;
-  const stale = () => (hit && now - hit.at < STALE_OK ? hit.levels : new Map<string, Level>());
+  if (hit && now - hit.at < accessTtl()) return hit.grants;
+  const stale = () => (hit && now - hit.at < STALE_OK ? hit.grants : noGrants());
   if ((retryAt.get(key) ?? 0) > now) return stale();
   const running = pending.get(key);
   if (running) return running;
   const job = (async () => {
     try {
-      const levels = await load();
-      cache.set(key, { at: Date.now(), levels });
+      const grants = await load();
+      cache.set(key, { at: Date.now(), grants });
       retryAt.delete(key);
-      return levels;
+      return grants;
     } catch (e) {
       if (e instanceof TokenRejected) {
         cache.delete(key);

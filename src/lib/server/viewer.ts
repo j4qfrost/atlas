@@ -14,9 +14,10 @@ import type { Cookies } from '@sveltejs/kit';
 import {
   Access,
   TokenRejected,
-  cachedRepoLevels,
+  cachedGrants,
   dropCachedAccess,
-  fetchRepoLevels
+  fetchGrants,
+  type Grants
 } from './access';
 import {
   SESSION_COOKIE,
@@ -98,14 +99,14 @@ export async function resolveViewer(cookies: Cookies, secure: boolean): Promise<
     return { user: null, access: Access.anonymous() };
   }
   try {
-    let levels: Map<string, import('./access').Level>;
+    let grants: Grants;
     try {
-      levels = await cachedRepoLevels(key, () => fetchRepoLevels((tokens as Tokens).access));
+      grants = await cachedGrants(key, () => fetchGrants((tokens as Tokens).access));
     } catch (e) {
       if (!(e instanceof TokenRejected) || !(await refresh())) throw e;
-      levels = await cachedRepoLevels(key, () => fetchRepoLevels((tokens as Tokens).access));
+      grants = await cachedGrants(key, () => fetchGrants((tokens as Tokens).access));
     }
-    return { user, access: new Access(site, levels, true) };
+    return { user, access: new Access(site, grants.levels, true, grants.restricted) };
   } catch (e) {
     if (!(e instanceof TokenRejected)) throw e;
     // Forgejo no longer honors this authorization (revoked app, deleted account, …)

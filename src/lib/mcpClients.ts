@@ -19,6 +19,8 @@ export interface McpServer {
   requires?: string;
   /** Risk worth knowing before installing. */
   caution?: string;
+  /** Set when policy limits the viewer to the server's read-only setup, which `connection` then is. */
+  readOnly?: boolean;
 }
 
 export const CLIENTS = [

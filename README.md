@@ -35,7 +35,8 @@ This repo is the code plus a **sample dataset** (atlas, moot and one made-up pri
 portfolio's data stays in a separate private repo with the same layout:
 
 ```
-data/projects.json  data/embeddings.json  data/instance.json   project records and settings
+data/projects.json  data/embeddings.json                       project records
+data/instance.json  data/abac.json                             settings, agent-access policy
 data/diagrams.json  data/diagrams/                             rendered diagrams
 diagrams/                                                      D2 sources
 resume.public.json                                             public resume policy
@@ -135,8 +136,8 @@ editors. The spec lives in `src/lib/apiSpec.ts`, and its test fails when a route
 removed without updating it. MCP tool definitions live in `scripts/explain-tools.mjs`.
 
 The page also has an MCP server catalog. Public entries live in `src/lib/server/mcpCatalog.ts`; a
-portfolio's own go in `mcpServers` in `data/instance.json`, limited to a project's readers with
-`project`.
+portfolio's own go in `mcpServers` in `data/instance.json`, tied to a project with
+`project` and offered only when its policy allows ([`docs/ACCESS.md`](docs/ACCESS.md#mcp-servers)).
 
 ## Integrations (the "all services" seam)
 

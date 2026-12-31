@@ -34,7 +34,16 @@
         "command": "/path/to/example-app",
         "args": []
       },
-      "access": "none"
+      "access": "none",
+      "writes": true,
+      "caution": "Some tools write.",
+      "readOnlyConnection": {
+        "type": "stdio",
+        "command": "/path/to/example-app",
+        "args": [
+          "-read-only"
+        ]
+      }
     }
   ]
 }
