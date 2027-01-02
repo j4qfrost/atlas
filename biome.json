@@ -1,6 +1,16 @@
 {
   "$schema": "https://biomejs.dev/schemas/1.9.0/schema.json",
-  "files": { "ignore": [".svelte-kit", "build", "node_modules", "data", "public", "vendor/d2js/dist", "**/*.svelte"] },
+  "files": {
+    "ignore": [
+      ".svelte-kit",
+      "build",
+      "node_modules",
+      "data",
+      "public",
+      "vendor/d2js/dist",
+      "**/*.svelte"
+    ]
+  },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "javascript": {
     "formatter": { "quoteStyle": "single", "semicolons": "always", "trailingCommas": "none" }
